@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "doorway": {
+      "command": "node",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/bin/doorway",
+        "mcp"
+      ],
+      "timeout": 180000
+    }
+  }
+}

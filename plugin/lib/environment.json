@@ -1,0 +1,26 @@
+{
+  "environment": "production",
+  "version": "0.11.0",
+  "api_base": "https://app.doorway.cloud",
+  "identity_issuer": "https://signin.doorway.cloud",
+  "apps_domain": "doorway.live",
+  "plugin_name": "doorway",
+  "display_name": "Doorway",
+  "skill_description": "Deploy this project to Doorway as a private app on its own VM behind Doorway's sign-in gate. Use when the user asks to deploy, host, publish or share this app with Doorway, or runs /doorway:deploy.",
+  "command_description": "Deploy this project to Doorway (sign in, plan, approve, create the app, deploy over SSH)",
+  "instructions_lead": null,
+  "marketplace_renames": null,
+  "marketplace": "doorway",
+  "marketplace_description": "Doorway's Claude Code plugin: deploy a project as a private app on its own VM, behind Doorway's sign-in gate.",
+  "marketplace_entry_description": "Deploy this project to Doorway.",
+  "plugin_description": "Deploy this project to Doorway: sign in once per laptop, create a private app on its own VM, and deploy it over SSH with deploy.sh, a Procfile and /health.",
+  "keychain_service": "doorway",
+  "files_dir": ".doorway",
+  "ssh_alias_prefix": "doorway-",
+  "ssh_alias_also": null,
+  "terminal_command": "doorway",
+  "moved_from": null,
+  "systems": [
+    "mac"
+  ]
+}

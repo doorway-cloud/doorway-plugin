@@ -1,0 +1,17 @@
+{
+  "name": "doorway",
+  "displayName": "Doorway",
+  "version": "0.11.0",
+  "description": "Deploy this project to Doorway: sign in once per laptop, create a private app on its own VM, and deploy it over SSH with deploy.sh, a Procfile and /health.",
+  "author": {
+    "name": "Doorway",
+    "url": "https://doorway.cloud"
+  },
+  "homepage": "https://doorway.cloud",
+  "license": "UNLICENSED",
+  "keywords": [
+    "deploy",
+    "hosting",
+    "private apps"
+  ]
+}

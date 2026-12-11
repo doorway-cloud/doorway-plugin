@@ -1,0 +1,14 @@
+{
+  "name": "doorway",
+  "description": "Doorway's Claude Code plugin: deploy a project as a private app on its own VM, behind Doorway's sign-in gate.",
+  "owner": {
+    "name": "Doorway"
+  },
+  "plugins": [
+    {
+      "name": "doorway",
+      "source": "./plugin",
+      "description": "Deploy this project to Doorway."
+    }
+  ]
+}
