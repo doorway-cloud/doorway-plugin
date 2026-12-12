@@ -1,0 +1,18 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^(Bash|apply_patch|Edit|Write)$|^mcp__",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"${PLUGIN_ROOT}/hooks/guard-codex.mjs\"",
+            "commandWindows": "node \"${PLUGIN_ROOT}/hooks/guard-codex.mjs\"",
+            "timeout": 10,
+            "statusMessage": "Doorway's guard checks this call"
+          }
+        ]
+      }
+    ]
+  }
+}

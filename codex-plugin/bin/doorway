@@ -1,0 +1,14 @@
+#!/usr/bin/env node
+// cli-plugin/plugin/bin/<terminal_command>: the doorway CLI and, with `mcp`, the plugin's MCP server. Its file name is
+// the build's terminal_command (environments/<name>.json), so two builds' bin/ folders on Claude's PATH never clash.
+// Plain script (no top-level await) so it runs whatever the nearest package.json says.
+// On an older Node.js the MCP server still starts, so the plugin's tools can say in one line what is missing.
+const major = Number(process.versions.node.split('.')[0]);
+if (major < 22 && process.argv[2] !== 'mcp') {
+  process.stderr.write(`Doorway needs Node.js 22 or newer; ${process.platform === 'darwin' ? 'this Mac' : 'this computer'} has ${process.version}. Install a newer one from nodejs.org.\n`);
+  process.exit(1);
+}
+import('../lib/cli.mjs')
+  .then(({ main }) => main(process.argv.slice(2)))
+  .then(code => { process.exitCode = code; })
+  .catch(e => { process.stderr.write(`doorway: ${e?.message || e}\n`); process.exitCode = 1; });

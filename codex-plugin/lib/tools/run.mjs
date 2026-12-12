@@ -1,0 +1,122 @@
+// cli-plugin/plugin/lib/tools/run.mjs
+// doorway_run: the engine runs one of a fixed list of server steps on a ready app's VM itself (run/steps.mjs): the
+// deploy script, the restart, the health check, the end of a log, the list of what a copy set aside, and making one
+// file readable for the app. For AI tools whose own shell cannot reach the server; doorway_status's deploy_with
+// says when the deploy steps use it. No text from the AI becomes part of a command line: only a step's name and its
+// few checked words.
+//
+// Said plainly (design limit T2): `log` and `deploy` show what the app and its deploy.sh print, which the AI wrote.
+// The app could print a key the server gave it, and the engine cannot prevent that.
+//
+// A step is started, then asked about (design rule 15): the engine keeps the ssh child inside itself between calls.
+// If the engine restarts, that connection ends and the step's job is unknown.
+
+import fs from 'node:fs';
+import { findApp } from '../api.mjs';
+import { VM_SOURCE_DIR, dashboardFor, paths as pathsFor } from '../constants.mjs';
+import { HOST } from '../host/index.mjs';
+import { endBy } from '../host/limit.mjs';
+import { PLATFORM } from '../platform/index.mjs';
+import { LOG_LINES, PATTERNS, STEPS, STEP_NAMES, VM_LOGS_DIR, outputBuffer, runStep, shownOutput, stepFor } from '../run/steps.mjs';
+import { hostEntry } from '../sshconfig.mjs';
+import { jobRegistry } from '../sync/jobs.mjs';
+import { sweepPrivate } from '../sync/ssh-settings.mjs';
+import { TOOL_NAMES } from '../tool-names.mjs';
+import { schema, target } from './shared.mjs';
+import { settled } from './status.mjs';
+
+const RUN_WAIT = HOST.waits.run;
+const runWait = s => (Number.isFinite(s) && s >= 0 ? Math.min(RUN_WAIT.max, s) : RUN_WAIT.default);
+const ARGS = ['subdomain', 'app_id', 'step', 'lines', 'process', 'trash', 'file', 'job', 'wait_seconds'];
+
+export const UNKNOWN_JOB = 'Doorway knows nothing about that step. If the engine restarted since it began (the AI tool reloaded it), its connection to the server ended, so the step may have been cut off part way and its result is not known: run that step again with doorway_run.';
+
+export const RUN = { name: TOOL_NAMES[6], title: 'Run a deploy step on an app\'s VM',
+  description: `Run one fixed step on a ready app's VM, with Doorway's own SSH settings: deploy (${STEPS.deploy.command()}), restart (${STEPS.restart.command()}), ` +
+    `health (${STEPS.health.command()}), log (tail -n <lines> ${VM_LOGS_DIR}/<process>.log), set_aside (ls -A <trash>, the trash.folder doorway_sync returned) ` +
+    `or make_readable (chmod g+r on one file below ${VM_SOURCE_DIR}). Returns the exit status and the output (its last 8,000 characters). It takes no command. ` +
+    'The app must be ready (doorway_status). A step can take minutes: a call waits up to wait_seconds; while it runs the result has running: true and a job, ' +
+    'and doorway_run with just that job waits for it again. One step per app at a time, and none while doorway_sync copies to that app.',
+  inputSchema: schema({ ...target,
+    step: { type: 'string', enum: [...STEP_NAMES] },
+    lines: { type: 'integer', enum: [...LOG_LINES], description: `For log. Default ${LOG_LINES[0]}.` },
+    process: { type: 'string', pattern: PATTERNS.process, description: 'For log: the Procfile line. Default web.' },
+    trash: { type: 'string', pattern: PATTERNS.trash, description: 'For set_aside: the trash.folder doorway_sync returned.' },
+    file: { type: 'string', pattern: PATTERNS.file, maxLength: 200, description: `For make_readable: the file's path below ${VM_SOURCE_DIR}.` },
+    job: { type: 'string', description: 'A running step\'s job, to wait for it again.' },
+    wait_seconds: { type: 'integer', minimum: 0, maximum: RUN_WAIT.max, description: `Default ${RUN_WAIT.default}.` } }),
+  annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true } };
+
+// ctx (index.mjs): paths(), the API client, and, in tests, the programs to run in place of the system's trusted
+// ones; ctx.copyRunning(appId) says whether doorway_sync copies to that app now.
+export function runTool(ctx) {
+  const { api } = ctx;
+  const programs = ctx.programs || PLATFORM.programs;
+  const p = () => (ctx.paths?.home ? ctx.paths : pathsFor());
+  const registry = jobRegistry();
+  const children = new Set();    // ssh while it runs, stopped at close
+  const dirs = new Set();        // the private folders of the steps running now, removed at close
+  let closing = false;           // close() was called: what stops now was stopped by the engine
+
+  async function answer(job, deadline) {
+    const left = Math.max(0, deadline - Date.now());
+    let timer;
+    const done = await Promise.race([job.promise, new Promise(r => { timer = setTimeout(() => r(null), left); timer.unref?.(); })]);
+    clearTimeout(timer);
+    const about = { job: job.id, app: job.subdomain, step: job.step };
+    if (!done) {
+      const { output, output_cut } = shownOutput(job.out.text(), { dir: job.dir, home: p().home, limit: job.shown });
+      return { running: true, ...about, seconds_so_far: Math.round((Date.now() - job.started) / 1000),
+        output_so_far: output, ...(output_cut ? { output_cut } : {}),
+        next: 'The step goes on. Call doorway_run with only this job to wait for it again.' };
+    }
+    return { running: false, ...done, ...about };
+  }
+
+  async function doorway_run(args = {}) {
+    const deadline = endBy(Date.now() + runWait(args?.wait_seconds) * 1000);     // or the end of a limited call's time
+    const extra = Object.keys(args || {}).filter(k => !ARGS.includes(k));
+    if (extra.length) throw new Error(`Nothing was run: doorway_run takes only ${ARGS.join(', ')}.`);
+    sweepPrivate(p());
+    if (args.job !== undefined) {
+      const job = registry.get(args.job);
+      if (!job) throw new Error(UNKNOWN_JOB);
+      return answer(job, deadline);
+    }
+    const step = stepFor(args);                                  // refused before anything is asked or started
+    if (!programs?.ssh || !fs.existsSync(programs.ssh)) throw new Error(`Nothing was run: Doorway has no trusted ssh on this ${PLATFORM.label || 'computer'}.`);
+    const listed = await findApp(api, { subdomain: args.subdomain, appId: args.app_id });
+    const app = await api.app(listed.app_id);
+    const not = (message, extraFields = {}) => ({ ok: false, started: false, status: app.status, message, dashboard_url: dashboardFor(app.app_id), ...extraFields });
+    if (app.status === 'failed' || app.status === 'deleting') return not(`The app is ${app.status}. Check the dashboard.`);
+    const message = settled(app);
+    if (message) return not(message, { next: 'Tell the owner this message. Don\'t sync or deploy to this app.' });
+    const entry = app.status === 'ready' ? hostEntry(app) : null;
+    if (!entry) return not(`The app isn't ready yet (status ${app.status}): call doorway_status until it is ready, then doorway_run again.`);
+    // Checked last, with nothing awaited between here and the start, so two calls can't both start.
+    const busy = registry.runningFor(app.app_id);
+    if (busy) {
+      return not(`The step ${busy.step} is running on this app, so nothing new was started: call doorway_run with only its job to wait for it, then run ${step.step}.`,
+        { running_step: { job: busy.id, step: busy.step } });
+    }
+    const copy = ctx.copyRunning?.(app.app_id);
+    if (copy) {
+      return not('doorway_sync is copying to this app, so nothing was run: call doorway_sync with only its job to wait for the copy, then run this step.',
+        { running_copy: { job: copy.id } });
+    }
+    const out = outputBuffer();
+    const job = registry.start({ appId: app.app_id, subdomain: entry.subdomain }, () => runStep({ step, entry, p: p(), programs, out, children, stopped: () => closing,
+      onDir: d => { job.dir = d; dirs.add(d); } }).finally(() => { if (job.dir) dirs.delete(job.dir); }));
+    Object.assign(job, { step: step.step, out, shown: step.shown });
+    return answer(job, deadline);
+  }
+
+  // The engine is closing: stop what runs (its ssh connections end) and remove the private folders now.
+  function close() {
+    closing = true;
+    for (const child of children) { try { child.kill('SIGTERM'); } catch { /* already gone */ } }
+    for (const dir of dirs) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* the next sweep */ } }
+  }
+
+  return { doorway_run, close, stepRunning: appId => registry.runningFor(appId) };
+}

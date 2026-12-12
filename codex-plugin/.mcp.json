@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "doorway": {
+      "command": "node",
+      "args": [
+        "./bin/doorway",
+        "mcp"
+      ],
+      "cwd": "."
+    }
+  }
+}

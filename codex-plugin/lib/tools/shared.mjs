@@ -1,0 +1,39 @@
+// cli-plugin/plugin/lib/tools/shared.mjs
+// What more than one of the plugin's MCP tools uses: the input schema, an app's subdomain or id, the recovery field,
+// and the size table's prices.
+
+import { HOST } from '../host/index.mjs';
+import { recoveryLine } from '../recovery.mjs';
+
+// Change size (0.7.0): what each size and data disk costs a month, from the backend's one table
+// (GET /v1/sizes). An owner changes an app's size later only on the dashboard, under Change size: no tool here does.
+export const SIZE_NAMES = { small: 'Small', medium: 'Medium', large: 'Large' };
+export const SIZE_CHANGES = 'Its size and disk can change later on the Doorway dashboard, under Change size: memory up or down, the disk only bigger.';
+const cents = usd => Math.round(Number(usd) * 100);
+const money = c => `$${Math.floor(c / 100)}.${String(c % 100).padStart(2, '0')}`;
+
+// { usd_month, text } for an app of this size and disk, or null without the table.
+export function costOf(table, size, disk) {
+  const s = (table?.sizes || []).find(x => x.size === size), d = (table?.disks || []).find(x => x.disk_gb === disk);
+  if (!s || !d || table.fixed_usd_month === undefined) return null;
+  const server = cents(s.usd_month), drive = cents(d.usd_month), fixed = cents(table.fixed_usd_month);
+  return { usd_month: (server + drive + fixed) / 100,
+    text: `${money(server + drive + fixed)} a month: ${money(server)} for the ${SIZE_NAMES[size]} server (${s.memory_gib} GB memory), ` +
+      `${money(drive)} for the ${disk} GB data disk and ${money(fixed)} for the system disk, address and monitoring. Traffic is extra.` };
+}
+
+// The recovery field of a tool result (step 4, part 4f), from a /v1/me answer; {} when there is none.
+export function recoveryOf(me) {
+  const line = recoveryLine(me);
+  return line ? { recovery: { state: me.recovery.state, tell_the_owner: line } } : {};
+}
+
+export const schema = (properties = {}, required = []) => (HOST.requireProjectDir && Object.hasOwn(properties, 'project_dir')
+  ? projectDirRequired(properties, required) : { type: 'object', properties, required, additionalProperties: false });
+// Where the AI tool gives the engine no folder (HOST.requireProjectDir: Codex), project_dir is required and says so, so two
+// sessions' calls never share an arguments hash (guardmark.mjs). The Claude Code package never comes here.
+function projectDirRequired(properties, required) {
+  return { type: 'object', properties: { ...properties, project_dir: { type: 'string', description: HOST.words.projectDirDefault } },
+    required: [...required.filter(r => r !== 'project_dir'), 'project_dir'], additionalProperties: false };
+}
+export const target = { subdomain: { type: 'string', description: 'The app subdomain, for example expenses-maya' }, app_id: { type: 'string' } };

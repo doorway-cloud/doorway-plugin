@@ -1,7 +1,7 @@
 {
   "name": "doorway",
   "displayName": "Doorway",
-  "version": "0.12.0",
+  "version": "0.12.1",
   "description": "Deploy this project to Doorway: sign in once per laptop, create a private app on its own VM, and deploy it over SSH with deploy.sh, a Procfile and /health.",
   "author": {
     "name": "Doorway",

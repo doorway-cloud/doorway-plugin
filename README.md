@@ -1,8 +1,10 @@
-# Doorway plugin for Claude Code
+# Doorway plugin for Claude Code and Codex
 
-Doorway is a private home for a personal web app. You build an app with Claude Code, and Doorway runs it on its own small server behind a sign-in, so only the people you invite can open it.
+Doorway is a private home for a personal web app. You build an app with Claude Code or Codex, and Doorway runs it on its own small server behind a sign-in, so only the people you invite can open it.
 
 This plugin lets Claude Code deploy the project in your current folder to Doorway.
+
+On a Mac, Codex can use it too: see "Codex on a Mac" below.
 
 **Doorway is in a private beta.** Anyone can install the plugin, but deploying needs an invitation. The beta is free, for up to 3 apps. The deploy plan still shows what each app costs a month, but nothing is charged during the beta, and Doorway will tell you before anything is. More at <https://doorway.cloud>.
 
@@ -63,6 +65,52 @@ Then start a new Claude Code session. When Doorway needs a newer plugin, Claude 
 - At the end of each of Claude's turns the plugin runs a small check. It does nothing unless a Doorway sign-in of yours is waiting; then it lets Claude go on when you approve.
 - Outside your project, the plugin keeps an SSH key for Doorway (`~/.ssh/doorway_ed25519`), its sign-in in the Mac's keychain, and a small settings folder, `~/.doorway`.
 
+## Codex on a Mac
+
+Codex gets its own package from this repository, the folder `codex-plugin`. The install, update and remove lines below and the hook steps were tried with Codex 0.177.1 in a terminal. The oldest Codex that works is not known.
+
+You need:
+
+- The Codex that comes inside the ChatGPT app
+- Node.js 22 or newer
+- git
+
+In a terminal, run these two lines:
+
+    codex plugin marketplace add doorway-cloud/doorway-plugin
+    codex plugin add doorway@doorway
+
+If `codex` is not found, use its full path:
+
+    /Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex
+
+Check it with `codex plugin list`. It should show `doorway@doorway` with the newest version of this repository.
+
+If you added a marketplace named `doorway` before from another place, Codex refuses the new one. Run `codex plugin marketplace remove doorway` first, then the two lines again.
+
+Then start Codex in your app's folder. It says "Hooks need review": choose "Review hooks" and trust Doorway's hook. ("Trust all and continue" trusts every new hook, not only Doorway's.) If you don't trust it, Doorway's guard does not run: Doorway's own tools then stop and ask you to trust the hook, and Codex's other actions are not checked. You can trust it later with `/hooks`.
+
+To deploy, type `$doorway:deploy-steps` in Codex, or find it with `/skills`.
+
+**Codex protects you less than Claude Code.** Doorway's guard is a hook, and Codex runs a hook only after you trust it. Until you trust it, nothing stops Codex from reading Doorway's SSH key folder and your Doorway sign-in. Even with the hook trusted, Codex's normal sandbox can read every file on your disk, and Codex lets a call through if the hook fails. Doorway cannot add deny rules to Codex. Never choose "Always allow" and never use a no-approval mode with this plugin.
+
+To update:
+
+    codex plugin marketplace upgrade doorway
+
+Then run `codex plugin list` and check the version. Then start a new Codex session. After an update, Codex asks you to trust the hook again ("Hooks need review"). Until you do, the guard does not run and Doorway's own tools stop.
+
+If you added this repository to Codex before version 0.12.1, Codex installed the Claude Code package. Run the update line once: it switches you to the Codex package.
+
+To remove it:
+
+    codex plugin remove doorway@doorway
+    codex plugin marketplace remove doorway
+
+Your Doorway sign-in, Doorway's SSH key in `~/.ssh` and the folder `~/.doorway` stay on your Mac.
+
+Not tried yet: a whole deploy in the Codex window of the ChatGPT app. In that window one Doorway tool was tried, and it answered. Everything else above was tried with Codex in a terminal.
+
 ## What the beta leaves out
 
 - Public pages. Every visitor signs in, and only people you invite get in.
@@ -76,6 +124,8 @@ Something not working, or found a security problem? Write to founders@doorway.cl
 ## About this repository
 
 This repository holds the released plugin only, so you can read what runs on your Mac. It is updated with each release.
+
+The folder `plugin` is the package for Claude Code. The folder `codex-plugin` is the package for Codex.
 
 Copyright 2026 Doorway.cloud. All rights reserved.
 
