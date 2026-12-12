@@ -112,6 +112,6 @@ export function client({ base = API_BASE, getCredential, fetchImpl = fetch, host
 export async function findApp(api, { subdomain, appId }) {
   const { apps = [] } = await api.apps();
   const app = apps.find(a => (appId && a.app_id === appId) || (subdomain && a.subdomain === subdomain));
-  if (!app) throw new ApiError(404, 'not_found', `No app ${subdomain || appId} in your account.`);
+  if (!app) throw new ApiError(404, 'not_found', `No app ${subdomain || appId} in your account. If the name is right, the app may be in another Doorway account: tell the owner, and don't use a different app in its place.`);
   return app;
 }

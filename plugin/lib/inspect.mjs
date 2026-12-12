@@ -87,6 +87,34 @@ const PROCFILE_URL = 'https?:\\/\\/[A-Za-z0-9.-]{1,200}(?::\\d{1,5})?(?:\\/[\\w.
 const ISSUER_IN_PROCFILE = new RegExp(`\\bDOORWAY_ISSUER=(['"]?)(${PROCFILE_URL})\\1(?=\\s|$)`, 'gm');
 const URL_GOES_ON = /[A-Za-z0-9._~/:?#%@-]/;      // a character after a URL that makes it a longer one
 const hostOf = url => { try { return new URL(url).hostname; } catch { return null; } };
+// The app's host that the Procfile's web line names (DOORWAY_APP_HOST=<host>, as the app rules write it), or null.
+// Only a plain host name counts, lowercased, so no other Procfile text reaches the AI. It is the app's public address.
+const APP_HOST_IN_WEB = /(?:^|[\s:])DOORWAY_APP_HOST=(['"]?)([^\s'"]{1,200})\1(?=\s|$)/;
+const HOST_NAME = /^(?=.{4,120}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+export function appHostIn(procfileText) {
+  const web = (procfileText ?? '').split(/\r?\n/).map(l => l.trim()).find(l => /^web\s*:/.test(l));
+  const value = web ? APP_HOST_IN_WEB.exec(web)?.[2].toLowerCase() : null;
+  return value && HOST_NAME.test(value) ? value : null;
+}
+// Every host that DOORWAY_APP_HOST names on the web line, in order, read more loosely than appHostIn: only for
+// doorway_sync's check before a copy where a yes is asked (read at once). A shell gives the program the last of two
+// values, so each counts. A value may also come after ; & | ( or a quote (as inside sh -c "..."), be quoted, be in
+// capitals, or be a full address, a host with a port or a host with a trailing dot: each is brought to a plain
+// lower-case host. A value that is then no plain host name (a shell variable, a word without a dot) is left out.
+// A second reader reads a value as a shell does: quoted in parts, with a backslash, as $'...', after +=, or with a
+// user part (u@host). Both readers count, so a host either one finds stops the copy. Each host is given once.
+const APP_HOSTS_LOOSE = /(?:^|[\s:;&|("'])DOORWAY_APP_HOST=['"]?([^\s'";&|()`<>]{1,200})/g;
+const APP_HOSTS_SHELL = /(?:^|[\s:;&|("'])DOORWAY_APP_HOST\+?=((?:[^\s;&|()`<>\\'"]|\\.|'[^']{0,200}'|"[^"\\]{0,200}"){1,200})/g;
+const unquote = w => w.replace(/\$(?=')/g, '').replace(/\\(.)/g, '$1').replace(/['"]/g, '');
+const plainHost = v => unquote(v).toLowerCase().replace(/^[a-z][a-z0-9+.-]*:\/\//, '').replace(/[/?#].*$/, '').replace(/^[^@]*@/, '')
+  .replace(/:\d{1,5}$/, '').replace(/\.+$/, '');
+export function appHostsIn(procfileText) {
+  const web = (procfileText ?? '').split(/\r?\n/).map(l => l.trim()).find(l => /^web\s*:/.test(l));
+  if (!web) return [];
+  const found = [APP_HOSTS_LOOSE, APP_HOSTS_SHELL].flatMap(re => [...web.matchAll(re)].map(m => [m.index, plainHost(m[1])]));
+  return [...new Set(found.sort((a, b) => a[0] - b[0]).map(f => f[1]).filter(v => HOST_NAME.test(v)))];
+}
+export const procfileAppHosts = root => appHostsIn(read(path.join(root, 'Procfile')));
 
 // A Doorway sign-in host: this issuer's own, or one with the same first label on the same site (the last two
 // labels), as the other environment's issuer is. Doorway's other hosts, such as the dashboard's, have another first label.
@@ -395,6 +423,7 @@ export function inspectProject(dir, { email, issuer = IDENTITY_ISSUER, maxNameEn
   const procfileText = read(path.join(root, 'Procfile'));
   const procfileLines = procfileText === null ? [] : procfileText.split('\n')
     .map(l => /^([a-z][a-z0-9]{0,29})\s*:/.exec(l.trim())?.[1]).filter(Boolean);
+  const appHost = appHostIn(procfileText);
   // Helpers the source walk didn't reach: a big project, or a helper more than 4 folders deep.
   const readSources = new Set(sources);
   const helpers = helperFiles(root, readSources, maxNameEntries);
@@ -413,7 +442,7 @@ export function inspectProject(dir, { email, issuer = IDENTITY_ISSUER, maxNameEn
     ...(limits ? { beta_limits: limits } : {}),       // first, so it is said up front
     project_dir: root,
     runtime,
-    procfile: { exists: procfileText !== null, lines: procfileLines },
+    procfile: { exists: procfileText !== null, lines: procfileLines, ...(appHost ? { app_host: appHost } : {}) },
     deploy_sh: { exists: has('deploy.sh') },
     ...(other ? { other_issuer: other } : {}),
     ...(allSources && helpers.complete && !helpers.unread ? {} : { issuer_search_incomplete: searchIncomplete(issuer, hasFind ? null : searchIssuerFiles(root, searchLimits ? { limits: searchLimits } : {})) }),

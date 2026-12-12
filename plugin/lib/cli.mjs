@@ -39,6 +39,8 @@ const HELP = [`${CLI}${ENV === 'production' ? '' : ` (${ENV})`}`, '',
   ...COMMANDS.map(([use, what]) => `  ${`${CLI} ${use}`.padEnd(Math.max(...COMMANDS.map(([u]) => CLI.length + 1 + u.length)))}  ${what}`), ''].join('\n');
 
 export const openUrl = url => PLATFORM.openUrl(url);
+// The sign-in code on the clipboard, where the system layer has a copy (copyText: macOS only); elsewhere nothing (tools/login.mjs).
+export const copyToClipboard = PLATFORM.copyText ? text => PLATFORM.copyText(text) : null;
 
 // true when `ssh doorway-<sub> true` logs in, 'refused' when the key is refused, 'unprotected' when ssh will not use a key
 // that other accounts can read (only where the system layer has a sentence for it: Windows). timeoutMs: doorway_status gives what
@@ -53,7 +55,7 @@ export function realDeps() {
   // The sentence the sign-in store tells when it can't use the sign-in on disk is shown to the owner (signin-problem.mjs).
   const signInProblem = signInProblems();
   return { keychain: PLATFORM.supported ? PLATFORM.secretStore({ onProblem: signInProblem.add }) : null, paths: paths(), apiBase: API_BASE, projectDir: HOST.projectDir(),
-    openUrl, sshCheck, ensureKey, deviceName, today: todayUtc, systemProblem, migrate: () => settleFiles(paths()), refreshLink, signInProblem };
+    openUrl, copyToClipboard, sshCheck, ensureKey, deviceName, today: todayUtc, systemProblem, migrate: () => settleFiles(paths()), refreshLink, signInProblem };
 }
 
 const today = deps => (deps.today || todayUtc)();

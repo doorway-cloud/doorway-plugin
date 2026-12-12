@@ -74,13 +74,20 @@ function healthOf(app) {
 
 // Which path a deploy takes, decided by the AI-tool layer and the system layer together, never by the AI:
 // "commands" (the AI runs the rsync and ssh commands in its own shell, as before) or "tools" (doorway_sync and
-// doorway_run) when the AI tool's shell can't reach the server or this system has no trusted rsync.
+// doorway_run) when the AI tool's shell can't reach the server, the AI tool's layer deploys with the tools
+// (deploysWithTools: Claude Code), or this system has no trusted rsync.
 export function deployWith({ host = HOST, programs = PLATFORM.programs } = {}) {
-  return host?.shellReachesServer === false || !programs?.rsync ? 'tools' : 'commands';
+  return host?.shellReachesServer === false || host?.deploysWithTools === true || !programs?.rsync ? 'tools' : 'commands';
 }
 
+// What doorway_status says it returns once ready, for a layer without words of its own (Claude Code): with
+// deploysWithTools, deploy_with "tools" and no rsync command (readyResult below); else the rsync command, as before.
+const READY_WORDS = HOST.deploysWithTools
+  ? `When ready it writes ${SSH_CONFIG_SHOWN} and ${KNOWN_HOSTS_SHOWN}, checks that SSH logs in, and returns deploy_with: "tools" (copy with doorway_sync and run the server steps with doorway_run), the ssh alias, the app URL, the dashboard URL and the identity note settings.`
+  : `When ready it writes ${SSH_CONFIG_SHOWN} and ${KNOWN_HOSTS_SHOWN}, checks that SSH logs in, and returns the ssh alias, the rsync command with a new trash folder for this one sync, the app URL, the dashboard URL and the identity note settings.`;
+
 export const STATUS = { name: TOOL_NAMES[3], title: 'App and VM status',
-  description: `Report an app and its VM. Waits up to wait_seconds for the VM to be ready; for an app that is deleted, missing, stopped or failed it returns at once with a message to tell the owner. ${HOST.words.statusReady || `When ready it writes ${SSH_CONFIG_SHOWN} and ${KNOWN_HOSTS_SHOWN}, checks that SSH logs in, and returns the ssh alias, the rsync command with a new trash folder for this one sync, the app URL, the dashboard URL and the identity note settings.`} Each app has health: up, down or unknown (not checked yet, or not running); a down app's /health failed Doorway's last 3 checks, and the result has down.tell_the_owner to tell the owner. Each app says its size, memory_gib and disk_gb. While a size change has the server stopped (status resizing) it waits, as for a VM that is starting. With no app given, lists the owner's apps. A result with update: tell the owner update.tell_the_owner in one line.`,
+  description: `Report an app and its VM. Waits up to wait_seconds for the VM to be ready; for an app that is deleted, missing, stopped or failed it returns at once with a message to tell the owner. ${HOST.words.statusReady || READY_WORDS} Each app has health: up, down or unknown (not checked yet, or not running); a down app's /health failed Doorway's last 3 checks, and the result has down.tell_the_owner to tell the owner. Each app says its size, memory_gib and disk_gb. While a size change has the server stopped (status resizing) it waits, as for a VM that is starting. With no app given, lists the owner's apps. A result with update: tell the owner update.tell_the_owner in one line.`,
   inputSchema: schema({ ...target, wait_seconds: { type: 'integer', minimum: 0, maximum: STATUS_WAIT.max, description: `Default ${STATUS_WAIT.default}.` } }),
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true } };
 

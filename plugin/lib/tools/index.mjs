@@ -79,11 +79,12 @@ export function doorwayTools(deps) {
   // makes (a new or dropped credential, the price table) is what the next call of any tool sees.
   // programs: only tests give it, in place of the system's trusted ssh and rsync (doorway_sync).
   const ctx = { keychain, paths, apiBase, projectDir, openUrl, sshCheck, ensureKey, deviceName, programs, sleep, today, now,
-    api, getCredential, setCredential: c => { credential = c; }, prices, table: () => table, tellMove };
+    api, getCredential, setCredential: c => { credential = c; }, prices, table: () => table, tellMove,
+    copyToClipboard: deps.copyToClipboard || null };      // the sign-in code's copy (tools/login.mjs); tests give their own or none
   const login = loginTool(ctx);
   const sync = syncTool(ctx);
-  // host: only tests give it, in place of HOST, for doorway_status's deploy_with. A copy and a server step never
-  // run for the same app at once: each tool asks the other.
+  // host: only tests give it, in place of HOST, for doorway_status's deploy_with, doorway_sync's approved,
+  // doorway_inspect's project_app and doorway_login's signed_in next. A copy and a server step never run for the same app at once: each tool asks the other.
   ctx.host = deps.host;
   const run = runTool(ctx);
   ctx.copyRunning = appId => sync.copyRunning(appId);

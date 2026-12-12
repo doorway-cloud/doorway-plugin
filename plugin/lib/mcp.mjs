@@ -26,8 +26,11 @@ export const INSTRUCTIONS = [
   'Doorway hosts this project as a private app on its own VM, behind Doorway\'s sign-in gate.',
   // An AI tool with words of its own for the deploy (Codex: how its owner starts a skill, the tools path only).
   ...(HOST.words.instructionsDeploy ? [HOST.words.instructionsDeploy(HOST.deploySkill)] : [
-    `To deploy, ${HOST.deployCommand ? `the owner runs ${HOST.deployCommand}; follow` : 'follow'} the ${HOST.deploySkill} skill: doorway_login, doorway_inspect, a plan of at most 70 words, the owner's explicit approval, doorway_create_app, doorway_status until ready, then the rsync command doorway_status returned (a fresh one for every sync) and ssh with -F ${SSH_CONFIG_ARG}.`,
-    'If doorway_status returns deploy_with: "tools", use doorway_sync and doorway_run in place of the rsync and ssh commands.']),
+    // A layer that deploys with the tools (deploysWithTools: Claude Code) names them; else the rsync and ssh commands.
+    ...(HOST.deploysWithTools ? [
+      `To deploy, ${HOST.deployCommand ? `the owner runs ${HOST.deployCommand}; follow` : 'follow'} the ${HOST.deploySkill} skill: doorway_login, doorway_inspect, a plan of at most 70 words, the owner's explicit approval, doorway_create_app, doorway_status until ready (it returns deploy_with: "tools"), then doorway_sync to copy the project and doorway_run for the server steps.`] : [
+      `To deploy, ${HOST.deployCommand ? `the owner runs ${HOST.deployCommand}; follow` : 'follow'} the ${HOST.deploySkill} skill: doorway_login, doorway_inspect, a plan of at most 70 words, the owner's explicit approval, doorway_create_app, doorway_status until ready, then the rsync command doorway_status returned (a fresh one for every sync) and ssh with -F ${SSH_CONFIG_ARG}.`,
+      'If doorway_status returns deploy_with: "tools", use doorway_sync and doorway_run in place of the rsync and ssh commands.'])]),
   'Never read .env files (doorway_inspect lists key names), never print environment variables or credentials, and never ask for a key value.',
   'Owners add key values and invite people in the Doorway dashboard; no tool here adds people.',
   'Every visitor signs in at the gate, so the beta has no public pages and no inbound webhooks: if doorway_inspect returns beta_limits, tell the owner beta_limits.tell_the_owner before the plan.',

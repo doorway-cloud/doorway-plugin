@@ -25,6 +25,9 @@ export const PROGRAMS = Object.freeze({
   scutil: '/usr/sbin/scutil',
 });
 
+// Not one of PROGRAMS (the programs Doorway's work needs): only the sign-in's clipboard copy uses it.
+export const PBCOPY = '/usr/bin/pbcopy';
+
 export const DARWIN = Object.freeze({
   id: 'darwin',
   label: 'Mac',                 // "this Mac"
@@ -49,6 +52,16 @@ export const DARWIN = Object.freeze({
 
   openUrl: url => new Promise((resolve, reject) =>
     execFile(PROGRAMS.open, [url], { timeout: 15000 }, e => (e ? reject(e) : resolve()))),
+
+  // Puts text on the clipboard with macOS's own pbcopy (tools/login.mjs: the sign-in code, the owner's choice of
+  // December 12, 2026). true only when pbcopy took it within 3 seconds; false on any error, never a throw.
+  copyText: text => new Promise(resolve => {
+    try {
+      const child = execFile(PBCOPY, [], { timeout: 3000 }, e => resolve(!e));
+      child.stdin.on('error', () => {});
+      child.stdin.end(String(text));
+    } catch { resolve(false); }
+  }),
 
   // The name set in System Settings, as scutil prints it, or null; sshkey.mjs cleans it into a label.
   async computerName() {

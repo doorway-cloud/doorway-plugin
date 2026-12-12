@@ -8,6 +8,7 @@ import { HOST } from '../host/index.mjs';
 import { outsideCall, timeLeft } from '../host/limit.mjs';
 import { keyState } from '../laptops.mjs';
 import * as login from '../loginProtocol.mjs';
+import { removeWait, restartWait, settleWait as settleRecord, writeWait } from '../signin-wait.mjs';
 import { TOOL_NAMES } from '../tool-names.mjs';
 import { recoveryOf, schema } from './shared.mjs';
 
@@ -29,11 +30,19 @@ export const loginFailed = error => new Error(`The sign-in didn't finish (${Stri
 // The "next" of a waiting_for_approval result. Its words END THE TURN on purpose: measured December 8, 2026 with the
 // real Claude Code, "say it straight away, then call doorway_login again" made Opus and Sonnet call again without
 // showing the code (0 of 26 runs), so the owner never saw it; ending the turn showed it on every model (16 of 16).
-export const NEXT_OPENED = 'Write tell_the_owner to the owner word for word as your reply, add the sentence \'Tell me when the page says it is approved.\', and end your turn: call no tool now. When the owner replies, call doorway_login again.';
-export const NEXT_STILL_WAITING = 'The approval has not come yet. Write that to the owner in one sentence, then tell_the_owner again word for word and the sentence \'Tell me when the page says it is approved.\', and end your turn: call no tool now. When the owner replies, call doorway_login again.';
+// tell_the_owner is Markdown with the code alone in a code block (a first owner missed it inside a long sentence), so
+// both say to keep its line breaks and its code block as they are.
+// The closing sentence is the AI tool's own (HOST.words.loginClosing): in Claude Code a Stop hook carries on once the
+// owner approved (hooks/continue-after-approval.mjs), so the sentence says so; every other package keeps
+// 'Tell me when the page says it is approved.'. The turn still ends: the hook waits only after it.
+export const LOGIN_CLOSING = HOST.words.loginClosing || 'Tell me when the page says it is approved.';
+export const NEXT_OPENED = 'Write tell_the_owner to the owner word for word as your reply, keeping its line breaks and its code block exactly as they are, ' +
+  `add the sentence '${LOGIN_CLOSING}' on a line of its own, and end your turn: call no tool now. When the owner replies, call doorway_login again.`;
+export const NEXT_STILL_WAITING = 'The approval has not come yet. Write that to the owner in one sentence, then tell_the_owner again word for word, keeping its line breaks and its code block exactly as they are, ' +
+  `and the sentence '${LOGIN_CLOSING}' on a line of its own, and end your turn: call no tool now. When the owner replies, call doorway_login again.`;
 
 export const LOGIN = { name: TOOL_NAMES[0], title: 'Sign in to Doorway',
-  description: 'Sign this laptop in to Doorway and approve its SSH key. If needed it opens one page in the browser, where the owner checks the device name and key fingerprint, types the code shown here and approves. If the owner is new to Doorway, the page first asks them to continue with Google and make a passkey. The page asks for a passkey only if this laptop is new or its approval is running out. Any call that opens a page (the first, or a later one after a decline or after 10 minutes) returns waiting_for_approval at once, with page_opened: true and the code the page asks for: write that result\'s tell_the_owner to the owner word for word as your reply, add \'Tell me when the page says it is approved.\', and end your turn without calling a tool, because the owner cannot finish the page without the code and does not see tool results. When the owner replies, call doorway_login again: it waits for the approval. It returns status signed_in, or waiting_for_approval again: do what that result\'s next says. If doorway_login fails with "The sign-in didn\'t finish" (declined, timed out, or the exchange failed), tell the owner in one line and call doorway_login again (never the terminal command): that call returns page_opened with a new code. With any other failure, tell the owner and don\'t call it again. A signed_in result with renewal means the key works but its approval ends soon and the page is open to renew it: tell the owner renewal.tell_the_owner in one line and carry on without waiting. ' +
+  description: 'Sign this laptop in to Doorway and approve its SSH key. If needed it opens one page in the browser, where the owner checks the device name and key fingerprint, types the code shown here and approves. If the owner is new to Doorway, the page first asks them to continue with Google and make a passkey. The page asks for a passkey only if this laptop is new or its approval is running out. Any call that opens a page (the first, or a later one after a decline or after 10 minutes) returns waiting_for_approval at once, with page_opened: true and the code the page asks for: write that result\'s tell_the_owner to the owner word for word as your reply, keeping its line breaks and its code block exactly as they are, add \'' + LOGIN_CLOSING + '\' on a line of its own, and end your turn without calling a tool, because the owner cannot finish the page without the code and does not see tool results. When the owner replies, call doorway_login again: it waits for the approval. It returns status signed_in, or waiting_for_approval again: do what that result\'s next says. If doorway_login fails with "The sign-in didn\'t finish" (declined, timed out, or the exchange failed), tell the owner in one line and call doorway_login again (never the terminal command): that call returns page_opened with a new code. With any other failure, tell the owner and don\'t call it again. A signed_in result with renewal means the key works but its approval ends soon and the page is open to renew it: write renewal.tell_the_owner to the owner word for word, keeping its line breaks and its code block, and carry on without waiting. ' +
     (HOST.words.loginDenyRules ? `${HOST.words.loginDenyRules} ` : '') +
     `A result with ${HOST.words.loginNotices || 'update, files_moved or claude_code'}: tell the owner its tell_the_owner in one line each.`,
   // add_deny_rules only where the AI tool has deny rules the plugin can add (HOST.denyRules.add: Claude Code).
@@ -63,20 +72,62 @@ export function clientNotice(c = client, from = HOST.guardBlocksFrom) {
 // What the page itself does (approve.js): it asks for a passkey only when it has to, so the sentence says when.
 // A new person first signs in with Google and makes a passkey (approve.js sends them to the sign-in page, then to
 // "create your passkey"); the plugin can't tell a new person before the page, so the sentence says "if".
-const PASSKEY_WHEN = ' If you are new to Doorway, the page first asks you to continue with Google and make a passkey.' +
+const PASSKEY_WHEN = 'If you are new to Doorway, the page first asks you to continue with Google and make a passkey.' +
   ' The page asks for your passkey only if this laptop is new or its approval is running out.';
-const typeTheCode = code => (code ? `type the code ${code}, then approve` : 'then approve');
+// The code alone in a code block, then the two steps on the page, as Markdown lines that the AI writes word for word
+// (a first owner missed the code in the middle of one long sentence). Without a code (an older backend sends none)
+// there is no code part, and step 2 only approves. withPasskey: the renewal, whose page always asks for the passkey.
+// copied: the engine put the code on the clipboard (copyCode below), so step 2 says it may be pasted; only then.
+export function codeSteps({ label, fingerprint, code, withPasskey = false, copied = false }) {
+  const passkey = withPasskey ? ' with your passkey' : '';
+  return [
+    ...(code ? ['Your Doorway code:', '', '```', code, '```', ''] : []),
+    `1. A page opened in your browser. Check that it shows this laptop: "${label}", fingerprint ${fingerprint}.`,
+    !code ? `2. Approve on that page${passkey}.`
+      : copied ? `2. Paste the code on that page (it is on your clipboard: ⌘V), or type it, then approve${passkey}.`
+      : `2. Type the code on that page, then approve${passkey}.`,
+  ].join('\n');
+}
+
+// The owner chose this on December 12, 2026, knowing that it replaces what was on the clipboard: when a call opens the
+// approval page and there is a code, the code also goes on the clipboard (copyToClipboard: the system layer's copyText,
+// macOS only; cli.mjs gives it, tests give their own). true only when the copy worked; any failure is ignored. The
+// clipboard is the one place besides doorway_login's result that the code goes: never a log or a progress message.
+async function copyCode(copy, code) {
+  if (!code || typeof copy !== 'function') return false;
+  try { return (await copy(code)) === true; } catch { return false; }
+}
 const VMS_FAILED = "Some of the owner's VMs didn't get the new access list yet. doorway_status copies it again if a VM refuses this laptop's key.";
+
+// A signed_in result with the host's own sentence for what comes next (host.words.signedInNext: only the desktop
+// extension has one, since no skill there says to inspect after the sign-in). The sentence goes into next, or in front
+// of a next the result has already. On every other host the result stays exactly as it is.
+export function withSignedInNext(result, host = HOST) {
+  const say = host?.words?.signedInNext;
+  if (!say) return result;
+  return { ...result, next: typeof result.next === 'string' && result.next ? `${say} ${result.next}` : say };
+}
+
+// The records of waiting sign-ins to remove when this process exits normally (best effort: a process that is killed
+// leaves its record, and the hook then sees that its engine is gone). One listener for the whole process.
+const atExit = new Set();
+let exitHooked = false;
+const watchExit = () => {
+  if (exitHooked) return;
+  exitHooked = true;
+  process.once('exit', () => { for (const end of [...atExit]) { try { end(); } catch { /* best effort */ } } });
+};
 
 // ctx (index.mjs): the deps it uses, the API client, and the credential's getter and setter.
 export function loginTool(ctx) {
   const { keychain, paths, apiBase, openUrl, ensureKey, deviceName, sleep, today, api, getCredential, setCredential } = ctx;
   let pending = null;             // one sign-in in progress per MCP server process (a first sign-in or a renewal)
+  let wait = null;                // the record of a first sign-in that waits (lib/signin-wait.mjs), where it is kept
   let starting = null;            // the start of a sign-in, while a call is opening its page
   let renewalOffered = false;     // the renewal page opens at most once per MCP server process
   // What doorway_login adds to its answers: once the backend has answered /v1/me, an update the plugin needs, and, on
-  // a signed_in answer only (so the question comes once the page is done), the deny rules missing from the AI tool's
-  // settings.
+  // a signed_in answer only (the page is done by then), the deny rules missing from the AI tool's settings, which the
+  // plan or the redeploy question names as one more change (no question of their own).
   const loginNotices = (me, signedIn) => ({ ...recoveryOf(me), ...updateNotice(me), ...(signedIn ? HOST.denyRules.notice(HOST.denyRules.file(paths)) : {}), ...clientNotice() });
 
   async function signedIn(fingerprint) {
@@ -89,6 +140,41 @@ export function loginTool(ctx) {
       if (e instanceof ApiError && e.status === 401) { setCredential(null); return null; }
       throw e;
     }
+  }
+
+  // The record of a waiting first sign-in, for the AI tool's Stop hook (HOST.continuesAfterApproval: Claude Code only).
+  // Best effort, never a reason for a sign-in to fail: a record that can't be written only means the owner says
+  // "approved" themselves, as before.
+  const recordsWait = () => Boolean((ctx.host || HOST).continuesAfterApproval && paths?.doorway && typeof ctx.projectDir === 'string' && ctx.projectDir);
+  function startWait(flow) {
+    if (!recordsWait()) return;
+    const started = Date.now();
+    try {
+      wait = writeWait(paths.doorway, { started, ends: started + login.FLOW_SECONDS * 1000, folder: ctx.projectDir, pid: process.pid, parent: process.ppid, status: 'waiting' }, { fresh: true });
+      flow.wait = wait;
+      atExit.add(endWait);
+      watchExit();
+    } catch { wait = null; }
+  }
+  function settleWait(flow, status) {
+    if (!flow.wait || wait !== flow.wait) return;      // a later sign-in has its own record
+    // Written only while the file still holds this wait: another session's engine may have replaced it with its own.
+    try { const w = settleRecord(paths.doorway, flow.wait, status); if (w) { wait = w; flow.wait = w; } } catch { /* best effort */ }
+  }
+  // A call that answers "still waiting" (NEXT_STILL_WAITING: the AI ends its turn with the closing sentence again): the
+  // wait begins again for the hook, so an owner's message before it ("approved" too early) no longer keeps the hook
+  // from waking the session once the page is approved.
+  function restartRecord(flow) {
+    if (!flow.wait || wait !== flow.wait) return;
+    try { const w = restartWait(paths.doorway, flow.wait, Date.now()); if (w) { wait = w; flow.wait = w; } } catch { /* best effort */ }
+  }
+  // Once the sign-in is finished or failed and reported, or the server stops: the record goes.
+  function endWait() {
+    if (!wait) return;
+    const w = wait;
+    wait = null;
+    atExit.delete(endWait);
+    try { removeWait(paths.doorway, w); } catch { /* best effort */ }
   }
 
   // Start a sign-in, open the approval page and redeem the one-time code in the background.
@@ -114,6 +200,11 @@ export function loginTool(ctx) {
     }));
     flow.done.catch(e => { flow.failed = true; flow.error = e; });
     pending = flow;
+    if (!renewal) {
+      startWait(flow);
+      flow.done.then(() => settleWait(flow, 'approved'), () => settleWait(flow, 'failed'));
+    }
+    flow.copied = await copyCode(ctx.copyToClipboard, confirmCode);
     await openUrl(approveUrl).catch(() => {});
     return flow;
   }
@@ -137,28 +228,31 @@ export function loginTool(ctx) {
     const key = await ensureKey(paths, label);
     const now = await signedIn(key.fingerprint);
     if (now?.laptop) {
+      endWait();                    // signed in: the record of a first sign-in has done its work
       // A sign-in the owner approved between two calls: its note about the VMs still reaches the owner.
       const missed = pending?.finished && pending.vmsFailed?.length ? { note: VMS_FAILED } : {};
       // Keep only a renewal the owner may still approve; drop a stale or settled sign-in.
       if (pending && (!pending.renewal || pending.finished || pending.failed)) { pending.listener.close(); pending = null; }
-      const result = { status: 'signed_in', email: now.me.email, device: now.laptop.label, fingerprint: key.fingerprint, key_expires: now.laptop.expires, ...missed, ...loginNotices(now.me, true) };
+      const result = withSignedInNext({ status: 'signed_in', email: now.me.email, device: now.laptop.label, fingerprint: key.fingerprint, key_expires: now.laptop.expires, ...missed, ...loginNotices(now.me, true) }, ctx.host || HOST);
       if (renewalOffered || keyState(now.laptop.expires, today()) !== 'renewal_due') return result;
       renewalOffered = true;        // once per process, even if this renewal fails or is never approved
       let flow;
       try { flow = await startFlow(label, key, { renewal: true }); } catch { return result; }   // the key still works
       return { ...result, renewal: { key_expires: now.laptop.expires, approve_url: flow.approveUrl, ...(flow.confirmCode ? { confirm_code: flow.confirmCode } : {}),
-        tell_the_owner: `This laptop's approval ends on ${now.laptop.expires}. The approval page is open in the browser to renew it: check the device name "${label}" and fingerprint ${key.fingerprint}, ${typeTheCode(flow.confirmCode)} with your passkey. The deploy carries on meanwhile.` } };
+        tell_the_owner: `This laptop's approval ends on ${now.laptop.expires}. To renew it:\n\n` +
+          `${codeSteps({ label, fingerprint: key.fingerprint, code: flow.confirmCode, withPasskey: true, copied: flow.copied })}\n\nThe deploy carries on meanwhile.` } };
     }
     // A call that opens a page returns at once (page_opened): the page asks for the code as soon as it opens, so the
     // owner must see it now, not after this call has waited. That is the first call, or a later one once the last
-    // sign-in failed (declined, or no approval within 10 minutes). The code goes only into this result, never into a
-    // log or a progress message. Two calls at the same moment open one page: the second waits on the first's.
+    // sign-in failed (declined, or no approval within 10 minutes). The code goes only into this result (and, by the
+    // owner's choice, the clipboard: copyCode), never into a log or a progress message. Two calls at the same moment open one page: the second waits on the first's.
     // A failure on this laptop after the owner approved, while no call waited (saving the sign-in in the keychain): it
     // is told once, here, before any new page opens, since a new page would only fail the same way.
     if (pending?.failed && pending.error?.local) {
       const { error } = pending;
       pending.listener.close();
       pending = null;
+      endWait();
       throw error;
     }
     let flow, opened = false;
@@ -171,23 +265,24 @@ export function loginTool(ctx) {
     }
     const waiting = () => ({ status: 'waiting_for_approval', ...(opened ? { page_opened: true } : {}), device: label, fingerprint: key.fingerprint, approve_url: flow.approveUrl,
       ...(flow.confirmCode ? { confirm_code: flow.confirmCode } : {}),
-      tell_the_owner: `In the browser page, check the device name "${label}" and fingerprint ${key.fingerprint}, ${typeTheCode(flow.confirmCode)}.${PASSKEY_WHEN}`,
+      tell_the_owner: `${codeSteps({ label, fingerprint: key.fingerprint, code: flow.confirmCode, copied: opened && flow.copied })}\n\n${PASSKEY_WHEN}`,
       next: opened ? NEXT_OPENED : NEXT_STILL_WAITING,
       ...loginNotices(now?.me, false) });
     if (opened) return waiting();
     const wait = Math.min(loginWait(wait_seconds) * 1000, Math.max(0, timeLeft() - AFTER_WAIT_MS));
     const outcome = await Promise.race([flow.done.then(done => done, error => ({ error })), sleep(wait).then(() => null)]);
-    if (!outcome) return waiting();
+    if (!outcome) { restartRecord(flow); return waiting(); }
     if (pending === flow) pending = null;
+    endWait();                      // finished or failed, and this call reports it
     // Declined, no approval within 10 minutes, or the exchange failed while this call waited: the next call opens a
     // new page with a new code, so the message sends Claude back to doorway_login, never to the terminal command. A
     // local failure (saving the sign-in in the keychain) is thrown as it is: another page would only fail the same way.
     if (outcome.error) throw outcome.error?.local ? outcome.error : loginFailed(outcome.error);
     const after = await signedIn(key.fingerprint);
-    return { status: 'signed_in', email: after?.me?.email || outcome.saved.email, device: label, fingerprint: key.fingerprint, key_expires: after?.laptop?.expires || null,
+    return withSignedInNext({ status: 'signed_in', email: after?.me?.email || outcome.saved.email, device: label, fingerprint: key.fingerprint, key_expires: after?.laptop?.expires || null,
       ...(outcome.vmsFailed.length ? { note: VMS_FAILED } : {}),
-      ...loginNotices(after?.me, true) };
+      ...loginNotices(after?.me, true) }, ctx.host || HOST);
   }
 
-  return { doorway_login, close: () => { pending?.listener?.close(); } };
+  return { doorway_login, close: () => { pending?.listener?.close(); endWait(); } };
 }

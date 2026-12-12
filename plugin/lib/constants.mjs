@@ -69,6 +69,19 @@ export const DISPLAY_NAME = SETTINGS.display_name;              // plugin.json's
 export const MCP_SERVER = SERVER_NAMES[HOST_ID](PLUGIN_NAME);   // the server's name in .mcp.json (Codex: mcp.json)
 // What the AI tool calls this server's tools, before the tool's own name (TOOL_PREFIXES above).
 export const TOOL_PREFIX = TOOL_PREFIXES[HOST_ID](PLUGIN_NAME, MCP_SERVER);
+// One row per AI tool: the server's identity in a hook input's mcp_server.name, or null where it is not known.
+// Claude Code gives a plugin's server as plugin:<plugin>:<server>, with "source": "plugin" (seen in Claude Code 2.1.346's
+// PreToolUse input, December 12, 2026: {"name":"plugin:<plugin>:doorway","source":"plugin"}). The tool prefix is
+// the same two names joined by _ instead of : (TOOL_PREFIXES), and a user's or a project's server can take that whole
+// joined name as its own (plugin_<plugin>_doorway), so its tools get exactly our tools' full names; Claude Code
+// refuses a server name with :, so only a plugin's server has this identity. Cowork and the others: not seen, null.
+const SERVER_IDS = {
+  'claude-code': (plugin, server) => `plugin:${plugin}:${server}`,
+  codex: () => null,
+  cowork: () => null,
+  desktop: () => null,
+};
+export const MCP_SERVER_ID = SERVER_IDS[HOST_ID](PLUGIN_NAME, MCP_SERVER);
 export const DEPLOY_COMMAND = `/${PLUGIN_NAME}:deploy`;        // commands/deploy.md
 export const DEPLOY_SKILL = `${PLUGIN_NAME}:deploy-steps`;     // skills/deploy-steps
 // The CLI's name: its file in bin/ (so two builds' bin/ folders on Claude's PATH never hold the same name), the
