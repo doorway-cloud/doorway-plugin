@@ -65,8 +65,7 @@ export function clientNotice(c = client, from = HOST.guardBlocksFrom) {
   if (!from || !c || c.name !== from.client) return {};
   const have = versionOf(c.version), need = versionOf(from.version);
   if (!have || !need || !older(have, need)) return {};
-  return { claude_code: { tell_the_owner: `This ${HOST.name} (${have.join('.')}) is older than ${from.version}, so Doorway's guard can't block a call ` +
-    `when the guard itself fails. Update ${HOST.name}, then start a new ${HOST.name} session.` } };
+  return { claude_code: { tell_the_owner: `This ${HOST.name} (${have.join('.')}) is older than ${from.version}. Update ${HOST.name} and start a new session so actions stop if Doorway's safety check fails.` } };
 }
 
 // What the page itself does (approve.js): it asks for a passkey only when it has to, so the sentence says when.

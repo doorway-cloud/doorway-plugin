@@ -19,8 +19,7 @@ import { commandProblem, commandText } from './shell-posix.mjs';
 import { cmdProblem, powershellProblem } from './shell-powershell.mjs';
 import { segmentProblem as signInSegmentProblem } from './store-linux.mjs';
 
-export const NOTE = 'Doorway: use doorway_inspect for .env key names and doorway_keys for the names Doorway holds; owners add values in the dashboard. ' +
-  'To leave .env files out of a sync, use --exclude \'.env*\' --exclude \'*.env\'.';
+export const NOTE = 'Doorway blocked this action. Add keys in the dashboard.';
 export const TOO_MUCH_REASON = 'This tool call\'s arguments are longer than the Doorway guard reads.';
 // Another server's arguments, all strings together: a document a connector writes can be long, so the limit is
 // higher than a command's, and still small enough to check in well under two seconds.

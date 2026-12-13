@@ -139,6 +139,7 @@ export function syncTool(ctx) {
     }
     const { found, entries } = walkProject(root, { bring, leaveOut, collect: way.way === 'pack' });
     const lines = lineEndingNotes(root);
+    ctx.resetBuild?.(app.app_id);
     const job = registry.start({ appId: app.app_id, subdomain: entry.subdomain }, () => {
       let dir = null;
       const run = { root, entry, p: p(), programs, now: now(), bring, leaveOut, found: found.map(f => f.path), children,

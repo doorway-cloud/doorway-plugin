@@ -7,13 +7,10 @@ import { HOST } from '../host/index.mjs';
 import { inspectProject } from '../inspect.mjs';
 import { toolProjectFolderLater } from '../project.mjs';
 import { TOOL_NAMES } from '../tool-names.mjs';
-import { SIZE_CHANGES, costOf, recoveryOf, schema } from './shared.mjs';
+import { SIZE_CHANGES, SIZE_NAMES, costOf, recoveryOf, schema } from './shared.mjs';
 
 // The description; its last sentence is the host's own when it has one (the desktop extension: it has no skill that
 // says when to call), and the frozen one everywhere else.
-// Where asks_after_yes.tell_the_owner goes (skill step 3 says the same).
-export const ASKS_AFTER_YES_NEXT = 'Write tell_the_owner word for word as the last line of the plan: after everything else, the beta\'s limits included, ' +
-  'and right before the closing question. It does not count toward the 70 words.';
 export const inspectDescription = (layer = HOST) => 'Describe the local project for a Doorway deploy: runtime, start command, existing Procfile and deploy.sh, whether a /health route exists, how it binds its port, key NAMES found in .env files (never values), local data folders, a suggested name, subdomain, size and address (suggestion.url, on this Doorway\'s apps_domain), and the owner\'s existing apps. When the project looks like it needs what the beta can\'t do (inbound webhooks, an API other websites call, public pages), the result starts with beta_limits: tell the owner beta_limits.tell_the_owner before the plan. It never stops a deploy. When the project\'s identity helper or Procfile names an issuer that isn\'t this Doorway\'s sign-in, the result has other_issuer: name that change in the plan (or in the redeploy question), and only after the owner\'s yes, while you prepare the app, do what other_issuer.fix says and tell the owner other_issuer.tell_the_owner in one line. With issuer_search_incomplete, it may not have read every source file: run its search before the plan. ' + (layer.words?.inspectWhen ?? 'Call once, before writing the plan.');
 
 export const INSPECT = { name: TOOL_NAMES[1], title: 'Inspect this project',
@@ -57,16 +54,21 @@ export function inspectTool(ctx) {
     const sizes = email ? await prices() : null;
     if (sizes) {               // what the plan says it costs a month, and what the other sizes and disks cost
       const cost = costOf(sizes, result.suggestion.size, result.suggestion.disk_gb);
-      if (cost) result.suggestion.monthly = cost.text;
+      if (cost) {
+        const { size, disk_gb } = result.suggestion;
+        const memory = sizes.sizes.find(s => s.size === size).memory_gib;
+        result.suggestion.monthly = cost.text;  // retain the full breakdown for follow-up questions
+        if (Number.isFinite(memory) && Number.isFinite(cost.usd_month)) {
+          result.suggestion.server_summary = `${SIZE_NAMES[size]} VM · ${memory} GB memory · ${disk_gb} GB storage · ` +
+            `$${cost.usd_month.toFixed(2)}/month estimated plus traffic · Free during beta`;
+        }
+      }
       result.prices = { sizes: Object.fromEntries(sizes.sizes.map(s => [s.size, { memory_gib: s.memory_gib, usd_month: s.usd_month }])),
         disks: Object.fromEntries(sizes.disks.map(d => [d.disk_gb, d.usd_month])), fixed_usd_month: sizes.fixed_usd_month,
         note: 'A month in all is the size\'s price, the disk\'s and the fixed part. ' + SIZE_CHANGES };
     }
     return { ...result, apps_domain: APPS_DOMAIN, signed_in: Boolean(email), your_apps: apps,
       ...(result.procfile.app_host ? { project_app: projectApp(result.procfile.app_host, all, ctx.host || HOST, email) } : {}),
-      // The questions the AI tool still asks after the plan's yes, in its own words (a layer without them: none). Built
-      // like the other notices (tell_the_owner and next), so the line's place in the plan is said where the line is.
-      ...(typeof (ctx.host || HOST).words?.asksAfterYes === 'string' ? { asks_after_yes: { tell_the_owner: (ctx.host || HOST).words.asksAfterYes, next: ASKS_AFTER_YES_NEXT } } : {}),
       doorway_adds: ['Procfile', 'deploy.sh', '/health'].filter(f => (f === 'Procfile' ? !result.procfile.exists : f === 'deploy.sh' ? !result.deploy_sh.exists : !result.health_route)),
       ...recovery };
   };

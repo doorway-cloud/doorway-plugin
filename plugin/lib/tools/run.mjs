@@ -58,7 +58,12 @@ export function runTool(ctx) {
   const dirs = new Set();        // the private folders of the steps running now, removed at close
   let closing = false;           // close() was called: what stops now was stopped by the engine
 
-  async function answer(job, deadline) {
+  // A restart by itself says nothing about whether this app's deploy ran. A new copy
+  // clears the previous build. Consume a successful build once, never on a poll.
+  const built = new Set();
+  function resetBuild(appId) { built.delete(appId); }
+
+  async function answer(job, deadline, progress) {
     const left = Math.max(0, deadline - Date.now());
     let timer;
     const done = await Promise.race([job.promise, new Promise(r => { timer = setTimeout(() => r(null), left); timer.unref?.(); })]);
@@ -70,10 +75,24 @@ export function runTool(ctx) {
         output_so_far: output, ...(output_cut ? { output_cut } : {}),
         next: 'The step goes on. Call doorway_run with only this job to wait for it again.' };
     }
-    return { running: false, ...done, ...about };
+    const { ok } = done;
+    const result = { running: false, ...done, ...about };
+    if (ok && job.afterBuild) {
+      result.tell_the_owner = 'Code deployed. I’m checking that the app responds.';
+      result.next = 'Show this update once, then run the health step now. Wait for it to pass before reporting the app ready.';
+      if (!job.announced) {
+        job.announced = true;
+        progress(result.tell_the_owner);
+      }
+    }
+    if (job.step === 'health') {
+      result.next = ok ? 'The app responded. Report the app and dashboard links now. No further checks needed.'
+        : 'The app is not ready. Tell the owner, then check the log and follow the recovery steps.';
+    }
+    return result;
   }
 
-  async function doorway_run(args = {}) {
+  async function doorway_run(args = {}, progress = () => {}) {
     const deadline = endBy(Date.now() + runWait(args?.wait_seconds) * 1000);     // or the end of a limited call's time
     const extra = Object.keys(args || {}).filter(k => !ARGS.includes(k));
     if (extra.length) throw new Error(`Nothing was run: doorway_run takes only ${ARGS.join(', ')}.`);
@@ -81,7 +100,7 @@ export function runTool(ctx) {
     if (args.job !== undefined) {
       const job = registry.get(args.job);
       if (!job) throw new Error(UNKNOWN_JOB);
-      return answer(job, deadline);
+      return answer(job, deadline, progress);
     }
     const step = stepFor(args);                                  // refused before anything is asked or started
     if (!programs?.ssh || !fs.existsSync(programs.ssh)) throw new Error(`Nothing was run: Doorway has no trusted ssh on this ${PLATFORM.label || 'computer'}.`);
@@ -105,10 +124,17 @@ export function runTool(ctx) {
         { running_copy: { job: copy.id } });
     }
     const out = outputBuffer();
+    const afterBuild = step.step === 'restart' && built.has(app.app_id);
+    if (step.step === 'deploy' || step.step === 'restart') resetBuild(app.app_id);
     const job = registry.start({ appId: app.app_id, subdomain: entry.subdomain }, () => runStep({ step, entry, p: p(), programs, out, children, stopped: () => closing,
-      onDir: d => { job.dir = d; dirs.add(d); } }).finally(() => { if (job.dir) dirs.delete(job.dir); }));
-    Object.assign(job, { step: step.step, out, shown: step.shown });
-    return answer(job, deadline);
+      onDir: d => { job.dir = d; dirs.add(d); } })
+      .then(result => {
+        const { ok } = result;
+        if (step.step === 'deploy' && ok) built.add(app.app_id);
+        return result;
+      }).finally(() => { if (job.dir) dirs.delete(job.dir); }));
+    Object.assign(job, { step: step.step, afterBuild, out, shown: step.shown });
+    return answer(job, deadline, progress);
   }
 
   // The engine is closing: stop what runs (its ssh connections end) and remove the private folders now.
@@ -118,5 +144,5 @@ export function runTool(ctx) {
     for (const dir of dirs) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* the next sweep */ } }
   }
 
-  return { doorway_run, close, stepRunning: appId => registry.runningFor(appId) };
+  return { doorway_run, resetBuild, close, stepRunning: appId => registry.runningFor(appId) };
 }

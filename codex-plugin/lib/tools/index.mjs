@@ -87,6 +87,7 @@ export function doorwayTools(deps) {
   // doorway_inspect's project_app and doorway_login's signed_in next. A copy and a server step never run for the same app at once: each tool asks the other.
   ctx.host = deps.host;
   const run = runTool(ctx);
+  ctx.resetBuild = run.resetBuild;
   ctx.copyRunning = appId => sync.copyRunning(appId);
   ctx.stepRunning = appId => run.stepRunning(appId);
 

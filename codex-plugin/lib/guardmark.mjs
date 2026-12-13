@@ -61,17 +61,14 @@ export function canonicalJson(value, depth = 0) {
 export const argsHash = args => crypto.createHash('sha256').update(canonicalJson(args ?? {}), 'utf8').digest('hex');
 
 // What the engine says when a call has no mark, or the marks folder can't be trusted.
-export const NO_MARK = trustHooks => 'Nothing was done: Doorway\'s guard did not run for this call, so the owner must review and trust ' +
-  `Doorway's hooks (${trustHooks}) and then try again.`;
+export const NO_MARK = trustHooks => `Doorway's safety check didn't run. Review the Doorway entry ${trustHooks}. If you trust it, select Trust and retry.`;
 // The guard did check this very call (same tool, same arguments), but longer ago than the limit. Codex runs the hook
 // before it asks the owner to approve the call, so an approval answered late finds the mark too old. The hooks are
 // fine then, and telling the owner to trust them again would send them to the wrong place (seen on November 21,
 // 2026: the answer came 16 minutes after the check, and the old limit was 15).
 export const LATE_MARK = maxAgeMs => {
   const minutes = Math.round(maxAgeMs / 60000);
-  return `Nothing was done: Doorway's guard checked this call, but the call ran more than ${minutes} minutes after that check ` +
-    '(most likely the approval was answered late), so the check no longer counts. Doorway\'s hooks need nothing: ' +
-    `call the same tool again with the same arguments. Codex asks for approval again; an answer within ${minutes} minutes lets it run.`;
+  return `Doorway's safety check expired after ${minutes} minutes. Retry the same call with the same arguments. No settings need to change.`;
 };
 // Only a mark this recent makes the answer "late". A mark left days ago (a call the owner denied, and no Doorway call
 // since) says nothing about whether the hooks run today: the owner may have taken back their trust meanwhile.

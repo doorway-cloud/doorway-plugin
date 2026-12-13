@@ -98,9 +98,8 @@ export function normaliseCodex(input, platform = process.platform) {
 // here the AI tool is Codex. The one place the Codex guard's words are set; the rules and their sentences stay as they are.
 export const codexReason = reason => String(reason).replace(/\bClaude(?: Code)?\b/g, 'Codex');
 
-// The closing note of every refusal here is the shared one's first sentence only: its second gives rsync advice, and in
-// Codex the deploy goes through Doorway's tools, so the AI never runs rsync there. The shared NOTE stays as it is.
-export const CODEX_NOTE = NOTE.slice(0, NOTE.indexOf('. ') + 1);
+// Both clients use Doorway's upload tools. Neither needs a shell command in the message.
+export const CODEX_NOTE = NOTE;
 
 // Codex's documented refusal: JSON on stdout with exit status 0 (learn.chatgpt.com/docs/hooks, PreToolUse).
 export const denyOutput = reason => JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: `${codexReason(reason)} ${CODEX_NOTE}` } });

@@ -19,8 +19,7 @@ export const OWN_TOOLS = new Set(TOOL_NAMES.map(name => `${TOOL_PREFIX}${name}`)
 // "don't ask again". To change the choice, change this one line.
 export const STILL_ASKS = Object.freeze(['doorway_create_app', 'doorway_sync']);
 const ALLOWED_OWN_TOOLS = new Set(TOOL_NAMES.filter(name => !STILL_ASKS.includes(name)).map(name => `${TOOL_PREFIX}${name}`));
-export const ALLOW_REASON = `Doorway's guard allows this build's own tools without a question, except ${STILL_ASKS.join(' and ')} ` +
-  '(a doorway_sync call that only waits for a running copy is allowed).';
+export const ALLOW_REASON = 'Doorway allows this step. Creating an app or uploading code still needs approval.';
 // doorway_sync's call that only waits for a copy already running (tools/sync.mjs answers a call with job before it
 // looks at anything else): a string job, and no other argument than wait_seconds. Any other doorway_sync call asks.
 const SYNC = `${TOOL_PREFIX}doorway_sync`;
@@ -59,7 +58,7 @@ export function ownToolAllowed(input, hostId = HOST_ID, serverId = MCP_SERVER_ID
 export function pluginRoot() {
   try { return fs.realpathSync(fileURLToPath(new URL('../../', import.meta.url))); } catch { return null; }
 }
-export const READ_ALLOW_REASON = 'Doorway\'s guard allows reading this plugin\'s own files without a question.';
+export const READ_ALLOW_REASON = 'Claude can read the Doorway plugin’s own files.';
 
 // True only for a Read call (never Edit, Write, MultiEdit, NotebookEdit, Grep or a shell) of a file whose real path,
 // links resolved, lies inside this plugin's own folder (root: only tests give it), in the Claude Code package. A path
