@@ -19,6 +19,7 @@ import { LOGIN, loginTool } from './login.mjs';
 import { STATUS, statusTool } from './status.mjs';
 import { SYNC, syncTool } from './sync.mjs';
 import { RUN, runTool } from './run.mjs';
+import { reviews } from './review.mjs';
 
 export { costOf } from './shared.mjs';
 export { loginFailed } from './login.mjs';
@@ -61,9 +62,11 @@ export function doorwayTools(deps) {
     const marked = markGate(name, fn, { host: HOST, needsProjectDir, now: () => now().getTime(), paths: () => (paths?.home ? paths : pathsFor()) });
     return async (...args) => { systemCheck(); return marked(...args); };
   };
-  const checked = fn => async (...args) => {
+  const checked = fn => async (args, progress, request) => {
     systemCheck();
-    const result = await fn(...args);
+    // Only the MCP transport supplies a request context. No tool argument can disable review.
+    if (HOST.planReview && request && !ctx.review) ctx.review = reviews(ctx);
+    const result = await fn(args, progress, request);
     // What the sign-in store could not unlock (signin-problem.mjs: Windows), told once, with the step to take.
     const problems = deps.signInProblem?.take() ?? [];
     // On doorway_login's own waiting_for_approval its next already says what to do (end the turn), so no tool call here.
@@ -99,7 +102,7 @@ export function doorwayTools(deps) {
     doorway_status: checked(statusTool(ctx)), doorway_keys: checked(keysTool(ctx)), doorway_sync: checked(sync.doorway_sync),
     doorway_run: checked(run.doorway_run),
     secret: () => credential,
-    close: () => { login.close(); sync.close(); run.close(); },
+    close: () => { ctx.review?.invalidate(); login.close(); sync.close(); run.close(); },
   };
   // In a package whose AI tool stops a call after a fixed time (HOST.callSeconds: Codex), every call ends within it
   // (host/limit.mjs). callLimitMs: only tests give it, for a small limit. The Claude Code package never comes here.

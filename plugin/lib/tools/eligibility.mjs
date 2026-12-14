@@ -3,7 +3,8 @@
 import { BRAND, DASHBOARD_URL } from '../constants.mjs';
 
 // Never let a late account or price response restore a stale approval.
-export function clearInspection(ctx) {
+export function clearInspection(ctx, { inspecting = false } = {}) {
+  ctx.review?.invalidate(inspecting);
   ctx.inspectedOwner = ctx.inspectedDomain = ctx.inspectedProject = ctx.inspectedSnapshot = ctx.quotedPrices = null;
   ctx.inspection = Symbol();
   return ctx.inspection;

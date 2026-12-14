@@ -149,7 +149,10 @@ export function loginTool(ctx) {
     try {
       const me = await api.me();
       if (!me?.email || !Array.isArray(me.laptops)) return { unknown: true };
-      if ((ctx.inspectedOwner && ctx.inspectedOwner !== me.user_id) || !creationEligibility(me).creation.allowed) clearInspection(ctx);
+      // Rechecking sign-in while applying the reviewed settings should not
+      // invalidate an existing-app update for a new-app-only restriction.
+      if ((ctx.inspectedOwner && ctx.inspectedOwner !== me.user_id) ||
+          (!creationEligibility(me).creation.allowed && !ctx.review?.updating(me.user_id))) clearInspection(ctx);
       const laptop = (me.laptops || []).find(l => l.fingerprint === fingerprint && String(l.expires) > today());
       return laptop ? { me, laptop } : { me, laptop: null };
     } catch (e) {
@@ -234,6 +237,7 @@ export function loginTool(ctx) {
   // on a signed_in result (the next signed_in brings it anyway); the line that rules were added rides on any result,
   // and on a failed sign-in it ends the failure's message, so the owner hears it once whatever happens.
   async function doorway_login({ add_deny_rules, ...args } = {}) {
+    if (add_deny_rules === true && HOST.denyRules.add) ctx.review?.settings();
     const added = add_deny_rules === true && HOST.denyRules.add ? HOST.denyRules.add(HOST.denyRules.file(paths)) : {};
     let result;
     try { result = await signIn(args); } catch (e) {

@@ -11,6 +11,7 @@ import readline from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import { systemProblem } from './checks.mjs';
 import { DISPLAY_NAME, MCP_SERVER, SETTINGS, VERSION } from './constants.mjs';
+import { formRequests } from './elicitation.mjs';
 import { recordEngine } from './firstlook.mjs';
 import { HOST, otherHostFor } from './host/index.mjs';
 import { SSH_CONFIG_ARG } from './shown.mjs';
@@ -28,7 +29,7 @@ export const INSTRUCTIONS = [
   ...(HOST.words.instructionsDeploy ? [HOST.words.instructionsDeploy(HOST.deploySkill)] : [
     // A layer that deploys with the tools (deploysWithTools: Claude Code) names them; else the rsync and ssh commands.
     ...(HOST.deploysWithTools ? [
-      `To deploy, ${HOST.deployCommand ? `the owner runs ${HOST.deployCommand}; follow` : 'follow'} the ${HOST.deploySkill} skill: doorway_login, doorway_inspect, a plan of at most 70 words, the owner's explicit approval, doorway_create_app, doorway_status until ready (it returns deploy_with: "tools"), then doorway_sync to copy the project and doorway_run for the server steps.`] : [
+      `To deploy, ${HOST.deployCommand ? `the owner runs ${HOST.deployCommand}; follow` : 'follow'} the ${HOST.deploySkill} skill: doorway_login, doorway_inspect, ${HOST.planReview ? 'doorway_inspect with review for one interactive decision (never ask again in chat), then for a new app only use the approved create_args with doorway_create_app' : "a plan of at most 70 words, the owner's explicit approval, doorway_create_app"}, doorway_status until ready (it returns deploy_with: "tools"), then doorway_sync to copy the project and doorway_run for the server steps.`] : [
       `To deploy, ${HOST.deployCommand ? `the owner runs ${HOST.deployCommand}; follow` : 'follow'} the ${HOST.deploySkill} skill: doorway_login, doorway_inspect, a plan of at most 70 words, the owner's explicit approval, doorway_create_app, doorway_status until ready, then the rsync command doorway_status returned (a fresh one for every sync) and ssh with -F ${SSH_CONFIG_ARG}.`,
       'If doorway_status returns deploy_with: "tools", use doorway_sync and doorway_run in place of the rsync and ssh commands.'])]),
   'Never read .env files (doorway_inspect lists key names), never print environment variables or credentials, and never ask for a key value.',
@@ -137,7 +138,10 @@ export function serve({ input, output, tools: given, toolsFor = null, log = () =
     const secret = tools?.secret?.();
     return secret ? text.split(secret).join('[credential]') : text;
   };
-  const send = msg => output.write(redact(JSON.stringify(msg)) + '\n');
+  let closed = false;
+  const send = msg => !closed && output.write(redact(JSON.stringify(msg)) + '\n');
+  const forms = formRequests(send);
+  const calls = new Map();
   const reply = (id, result) => send({ jsonrpc: '2.0', id, result });
   const fail = (id, code, message) => send({ jsonrpc: '2.0', id, error: { code, message } });
   let wrongTool = null;          // the other AI tool, when its client started this server (initialize)
@@ -157,14 +161,15 @@ export function serve({ input, output, tools: given, toolsFor = null, log = () =
     return tools;
   };
 
-  async function call(id, params) {
+  async function call(id, params, signal) {
     const name = params?.name;
     const tool = TOOLS.find(t => t.name === name);
     if (!tool) return fail(id, -32602, `Unknown tool: ${String(name).slice(0, 80)}`);
     if (wrongTool) return reply(id, { isError: true, content: [{ type: 'text', text: wrongPackage(wrongTool) }] });
     const args = params?.arguments && typeof params.arguments === 'object' ? params.arguments : {};
     if (viaRoots) {
-      try { await ready(); } catch (e) { return reply(id, { isError: true, content: [{ type: 'text', text: errorText(e) }] }); }
+      try { await ready(); } catch (e) { if (!signal.aborted) reply(id, { isError: true, content: [{ type: 'text', text: errorText(e) }] }); return; }
+      if (signal.aborted) return;
       // No folder: a tool that needs one says so in one sentence, after the check of this computer (which comes first
       // everywhere, so a closed system still says that).
       if (!folderTold && HOST.words.noFolder && Object.hasOwn(tool.inputSchema?.properties || {}, 'project_dir')) {
@@ -175,12 +180,14 @@ export function serve({ input, output, tools: given, toolsFor = null, log = () =
     }
     const token = params?._meta?.progressToken;
     let step = 0;
-    const progress = token === undefined ? () => {} : message => send({ jsonrpc: '2.0', method: 'notifications/progress', params: { progressToken: token, progress: ++step, message } });
-    const stop = token === undefined ? null : elapsedProgress(name, args, progress);
+    const progress = token === undefined ? () => {} : message => !signal.aborted && send({ jsonrpc: '2.0', method: 'notifications/progress', params: { progressToken: token, progress: ++step, message } });
+    const stop = token === undefined || args.review || args.review_id ? null : elapsedProgress(name, args, progress);
     try {
-      const result = await tools[name](args, progress);
+      const result = await tools[name](args, progress, forms.forCall(signal));
+      if (signal.aborted) return;
       reply(id, { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] });
     } catch (e) {
+      if (signal.aborted) return;
       const text = toolError(e);
       log(`${name} failed: ${text}`);
       reply(id, { isError: true, content: [{ type: 'text', text }] });
@@ -190,9 +197,13 @@ export function serve({ input, output, tools: given, toolsFor = null, log = () =
   }
 
   function handle(msg) {
-    if (asker?.took(msg)) return;
+    if (asker?.took(msg) || forms.took(msg)) return;
     if (!msg || msg.jsonrpc !== '2.0' || typeof msg.method !== 'string') return;      // responses and junk
     const { id, method, params } = msg;
+    if (method === 'notifications/cancelled' && id === undefined) {
+      calls.get(params?.requestId)?.abort();
+      return;
+    }
     if (id === undefined || id === null) return;                                        // notifications need no answer
     switch (method) {
       case 'initialize': {
@@ -202,13 +213,24 @@ export function serve({ input, output, tools: given, toolsFor = null, log = () =
         if (asker) asker.initialize(params);
         else noteStart({ supported: Boolean(params?.capabilities?.roots), asked: false, answered: null, firstOpens: null }, 'told', null);
         const asked = params?.protocolVersion;
-        reply(id, { protocolVersion: PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0],
+        const protocolVersion = PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0];
+        forms.initialize(protocolVersion, params?.capabilities?.elicitation);
+        reply(id, { protocolVersion,
           capabilities: { tools: {} }, serverInfo: SERVER_INFO, instructions: INSTRUCTIONS });
         return;
       }
       case 'ping': reply(id, {}); return;
       case 'tools/list': reply(id, { tools: TOOL_METADATA }); return;
-      case 'tools/call': void call(id, params); return;
+      case 'tools/call': {
+        if (calls.has(id)) return fail(id, -32600, 'Tool call already in progress');
+        const controller = new AbortController();
+        calls.set(id, controller);
+        void call(id, params, controller.signal).finally(() => {
+          calls.delete(id);
+          controller.abort();  // Also close outstanding forms if a host deadline ended this call.
+        });
+        return;
+      }
       default: fail(id, -32601, `Method not found: ${method.slice(0, 80)}`);
     }
   }
@@ -221,5 +243,12 @@ export function serve({ input, output, tools: given, toolsFor = null, log = () =
     if (Array.isArray(msg)) { send({ jsonrpc: '2.0', id: null, error: { code: -32600, message: 'Batches are not supported' } }); return; }
     handle(msg);
   });
-  return new Promise(resolve => rl.on('close', () => { asker?.close(); tools?.close?.(); resolve(); }));
+  return new Promise(resolve => rl.on('close', () => {
+    closed = true;
+    for (const controller of calls.values()) controller.abort();
+    calls.clear();
+    asker?.close();
+    tools?.close?.();
+    resolve();
+  }));
 }

@@ -44,7 +44,7 @@ const whyUnfinished = e => (e?.name === 'TimeoutError' || e?.name === 'AbortErro
 const sentence = text => (/[.!?]$/.test(text) ? text : `${text}.`);
 
 export const CREATE = { name: TOOL_NAMES[2], title: 'Create the Doorway app',
-  description: 'Create the app and launch its VM, with the size and data disk the owner approved. Call only after the owner approved the plan in this conversation, with approved: true. Returns the app URL, its size, memory_gib, disk_gb and monthly cost; then call doorway_status until ready. Size and disk changes later happen on the dashboard, under Change size: no tool here changes them. An owner still on Doorway\'s waitlist gets an error that says so: tell them, and don\'t retry.',
+  description: 'Create the app and launch its VM, with the size and data disk the owner approved. ' + (HOST.planReview ? 'Use create_args from the approved interactive review. Never ask for that approval again.' : 'Call only after the owner approved the plan in this conversation, with approved: true.') + ' Returns the app URL, its size, memory_gib, disk_gb and monthly cost; then call doorway_status until ready. Size and disk changes later happen on the dashboard, under Change size: no tool here changes them. An owner still on Doorway\'s waitlist gets an error that says so: tell them, and don\'t retry.',
   inputSchema: schema({ name: { type: 'string', minLength: 1, maxLength: 60 }, subdomain: { type: 'string', pattern: SUBDOMAIN_RE.source },
     size: { type: 'string', enum: Object.keys(SIZES) },
     disk_gb: { type: 'integer', enum: DISK_SIZES, description: 'GB of data disk for /srv/app: 20 (the default), 50 or 100. It can grow later on the dashboard, never shrink.' },
@@ -60,7 +60,7 @@ export function createTool(ctx) {
   const begin = creationRecords(ctx);
 
   return async function doorway_create_app({ name, subdomain, size, disk_gb = DISK_SIZES[0], apps_domain, approved }) {
-    if (approved !== true) throw new Error('Show the owner the plan and wait for an explicit yes before creating the app.');
+    if (approved !== true) throw new Error(ctx.review ? 'Use the approved create_args from the interactive review without asking again.' : 'Show the owner the plan and wait for an explicit yes before creating the app.');
     if (typeof name !== 'string' || !/^[^\x00-\x1f]{1,60}$/.test(name.trim())) throw new Error('name must be 1 to 60 characters');
     if (!SUBDOMAIN_RE.test(String(subdomain))) throw new Error('subdomain must be 3 to 32 lowercase letters, digits and single hyphens, starting with a letter');
     if (!Object.hasOwn(SIZES, size)) throw new Error('size must be small, medium or large');
@@ -88,9 +88,12 @@ export function createTool(ctx) {
     const plan = { name: name.normalize('NFKC').trim().replace(/ +/g, ' '), subdomain, size, disk_gb };
     // Keep the pre-upgrade default receipt and request identical. The chosen zone is part of every other plan.
     if (domain !== APPS_DOMAIN) plan.apps_domain = domain;
-    const operation = begin(me.user_id, plan, [sizes.region, cost.text]);
+    const start = () => createOrRecover(api, plan, begin(me.user_id, plan, [sizes.region, cost.text]));
     try {
-      const app = await createOrRecover(api, plan, operation);
+      const app = ctx.review
+        ? await ctx.review.create({ ...plan, domain, owner: me.user_id, region: sizes.region,
+            memory_gib: sizes.sizes.find(s => s.size === size).memory_gib, monthly: '$' + cost.usd_month.toFixed(2) }, start)
+        : await start();
       const s = (sizes?.sizes || []).find(x => x.size === app.size);
       return { app_id: app.app_id, name: app.name, subdomain: app.subdomain, url: app.url, size: app.size,
         memory_gib: s.memory_gib, disk_gb: app.disk_gb, ...(app.disk_gb_target ? { disk_growing_to: app.disk_gb_target } : {}),

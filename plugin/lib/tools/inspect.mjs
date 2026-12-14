@@ -7,6 +7,7 @@ import { BRAND, APPS_DOMAINS, CLI, DASHBOARD_URL, SETTINGS, SUBDOMAIN_RE, appUrl
 import { creationSnapshot } from '../creation.mjs';
 import { blocked, clearInspection, creationEligibility } from './eligibility.mjs';
 import { selectFolder } from './folders.mjs';
+import { reviewInput } from './review.mjs';
 import { HOST } from '../host/index.mjs';
 import { inspectProject } from '../inspect.mjs';
 import { toolProjectFolderLater } from '../project.mjs';
@@ -15,11 +16,12 @@ import { SIZE_CHANGES, SIZE_NAMES, costOf, domainInput, recoveryOf, schema, visi
 
 // The description; its last sentence is the host's own when it has one (the desktop extension: it has no skill that
 // says when to call), and the frozen one everywhere else.
-export const inspectDescription = (layer = HOST) => 'Follow folder.next first. Require creation.allowed for a new app. For an existing app verify its URL and visibility. Describe the local project for a Doorway deploy: runtime, start command, existing Procfile and deploy.sh, whether a /health route exists, how it binds its port, key NAMES found in .env files (never values), local data folders, a suggested name, subdomain, size and address (suggestion.url, on this Doorway\'s apps_domain), and the owner\'s existing apps. When the project looks like it needs what the beta can\'t do (inbound webhooks, an API other websites call, public pages), the result starts with beta_limits: tell the owner beta_limits.tell_the_owner before the plan. It never stops a deploy. When the project\'s identity helper or Procfile names an issuer that isn\'t this Doorway\'s sign-in, the result has other_issuer: name that change in the plan (or in the redeploy question), and only after the owner\'s yes, while you prepare the app, do what other_issuer.fix says and tell the owner other_issuer.tell_the_owner in one line. With issuer_search_incomplete, it may not have read every source file: run its search before the plan. ' + (layer.words?.inspectWhen ?? 'Call once, before writing the plan.');
+export const inspectDescription = (layer = HOST) => 'Follow folder.next first. Require creation.allowed for a new app. For an existing app verify its URL and visibility. Describe the local project for a Doorway deploy: runtime, start command, existing Procfile and deploy.sh, whether a /health route exists, how it binds its port, key NAMES found in .env files (never values), local data folders, a suggested name, subdomain, size and address (suggestion.url, on this Doorway\'s apps_domain), and the owner\'s existing apps. When the project looks like it needs what the beta can\'t do (inbound webhooks, an API other websites call, public pages), the result starts with beta_limits: tell the owner beta_limits.tell_the_owner before the plan. It never stops a deploy. When the project\'s identity helper or Procfile names an issuer that isn\'t this Doorway\'s sign-in, the result has other_issuer: name that change in the plan (or in the redeploy question), and only after the owner\'s yes, while you prepare the app, do what other_issuer.fix says and tell the owner other_issuer.tell_the_owner in one line. With issuer_search_incomplete, it may not have read every source file: run its search before the plan. ' + (layer.words?.inspectWhen ?? (layer.planReview ? 'Inspect first. For deployment only, call again with review to get one interactive decision. Never repeat the question in chat.' : 'Call once, before writing the plan.'));
 
 export const INSPECT = { name: TOOL_NAMES[1], title: 'Inspect this project',
   description: inspectDescription(HOST),
-  inputSchema: schema({ project_dir: { type: 'string', description: HOST.words.projectDirDefault }, ...domainInput }),
+  inputSchema: schema({ project_dir: { type: 'string', description: HOST.words.projectDirDefault }, ...domainInput,
+    ...(HOST.planReview ? reviewInput : {}) }),
   annotations: { readOnlyHint: true, openWorldHint: false } };
 
 // project_app: the app the Procfile names (procfile.app_host), looked up in ALL of the account's apps, not only the 20
@@ -59,8 +61,12 @@ export function projectApp(host, all, layer = HOST, account = null) {
 export function inspectTool(ctx) {
   const { api, getCredential, prices } = ctx;
 
-  return async function doorway_inspect({ project_dir, apps_domain } = {}) {
-    const inspection = clearInspection(ctx);
+  return async function doorway_inspect({ project_dir, apps_domain, review, review_id } = {}, progress, request) {
+    if (review !== undefined || review_id !== undefined) {
+      if (!ctx.review) throw new Error('Interactive review is unavailable. No changes were made.');
+      return ctx.review.request({ project_dir, apps_domain, review, review_id }, request);
+    }
+    const inspection = clearInspection(ctx, { inspecting: true });
     const domain = appsDomain(apps_domain);
     const root = await toolProjectFolderLater(ctx, project_dir);   // refused before anything is read (project.mjs)
     const folder = selectFolder(root);
@@ -90,9 +96,11 @@ export function inspectTool(ctx) {
       creation: blocked('project_required', folder.tell_the_owner || 'Choose the existing app folder.', folder.next) };
     const email = me?.email;
     let snapshot;
-    if (account.creation.allowed) {
+    if (account.creation.allowed || (ctx.review && all?.length)) {
       try { snapshot = creationSnapshot(root); }
-      catch { account.creation = blocked('project_unverified', `${BRAND} couldn’t verify this folder. Check the project and try again.`); }
+      catch {
+        if (account.creation.allowed) account.creation = blocked('project_unverified', `${BRAND} couldn’t verify this folder. Check the project and try again.`);
+      }
     }
     const result = inspectProject(root, { email });
     result.suggestion.url = appUrl(result.suggestion.subdomain, domain);      // the address the plan names
@@ -121,11 +129,15 @@ export function inspectTool(ctx) {
     if (!account.creation.allowed && signedIn !== false) delete result.suggestion;
     const project = result.procfile.app_host && projectApp(result.procfile.app_host, all, ctx.host || HOST, email);
     if (project && !all && signedIn !== false) project.next = account.creation.next;
-    return { ...result, ...common, ...account,
+    const report = { ...result, ...common, ...account,
       ...(project ? { project_app: project } : {}),
       ...(!account.creation.allowed ? { next: account.creation.next } : {}),
       ...(account.creation.allowed || project?.in_your_apps ? {
         doorway_adds: ['Procfile', 'deploy.sh', '/health'].filter(f => (f === 'Procfile' ? !result.procfile.exists : f === 'deploy.sh' ? !result.deploy_sh.exists : !result.health_route)),
       } : {}) };
+    if (signedIn && all && me.user_id && snapshot) {
+      ctx.review?.observe({ report, owner: me.user_id, all, root, snapshot, sizes });
+    }
+    return report;
   };
 }

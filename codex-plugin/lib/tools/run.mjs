@@ -25,6 +25,7 @@ import { sweepPrivate } from '../sync/ssh-settings.mjs';
 import { TOOL_NAMES } from '../tool-names.mjs';
 import { schema, target } from './shared.mjs';
 import { settled } from './status.mjs';
+import { launchDetails, showLaunch } from '../launch.mjs';
 
 const RUN_WAIT = HOST.waits.run;
 const runWait = s => (Number.isFinite(s) && s >= 0 ? Math.min(RUN_WAIT.max, s) : RUN_WAIT.default);
@@ -87,7 +88,11 @@ export function runTool(ctx) {
       }
     }
     if (job.step === 'health') {
-      result.next = ok ? 'The app responded. Report the app and dashboard links now. No further checks needed.'
+      if (job.launch) {
+        result.launch = job.launch;
+        result.next = 'The app responded. Show the launch heading, message and links now. Use Open app and the supplied action_label. No approval or further checks needed.';
+      } else result.next = ok ? (ctx.review ? 'The app responded. No new deployment to announce.'
+        : 'The app responded. Report the app and dashboard links now. No further checks needed.')
         : 'The app is not ready. Tell the owner, then check the log and follow the recovery steps.';
     }
     return result;
@@ -130,6 +135,7 @@ export function runTool(ctx) {
       return not('doorway_sync is copying to this app, so nothing was run: call doorway_sync with only its job to wait for the copy, then run this step.',
         { running_copy: { job: copy.id } });
     }
+    const approval = ['deploy', 'restart', 'make_readable'].includes(step.step) ? ctx.review?.target(app) : null;
     const out = outputBuffer();
     const afterBuild = step.step === 'restart' && built.has(app.app_id);
     if (step.step === 'deploy' || step.step === 'restart') resetBuild(app.app_id);
@@ -138,6 +144,15 @@ export function runTool(ctx) {
       .then(result => {
         const { ok } = result;
         if (step.step === 'deploy' && ok) built.add(app.app_id);
+        if (step.step === 'restart' && ok && afterBuild) ctx.review?.completed(approval);
+        if (step.step === 'health' && ok && !closing) {
+          const kind = ctx.review?.healthy(app);
+          if (kind) {
+            job.launch = launchDetails(app, kind);
+            // Only a new app gets a browser card. Polls and updates stay in chat.
+            if (kind === 'create' && job.launch) showLaunch(job.launch, ctx.openUrl);
+          }
+        }
         return result;
       }).finally(() => { if (job.dir) dirs.delete(job.dir); }));
     trackJob(ctx, job, credential, app, step.step);

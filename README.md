@@ -32,11 +32,23 @@ New apps use `mykotton.live` by default. You can also ask for `mykotton.com` or 
 
 An app name is reserved across all three domains. Only the address you choose serves the app. Existing apps keep their current addresses.
 
-## Review the plan
+## Approve or change the plan
 
-Check the app, folder, address, access, server size, memory, storage, cost and proposed changes. Save a copy of your work before approving. Claude Code may propose settings to protect passwords and keys across projects. Your coding tool may also ask before creating an app, editing files or uploading code.
+Claude Code and Codex show one review for the deployment. If your tool can’t show the form, it opens a one-time page on your Mac. The browser review expires after five minutes.
 
-After deployment, KottonCloud checks that the app responds. Open the link when your coding tool says the app is ready. Manage access and API keys in the dashboard. Keep key values out of chat.
+Check the app, folder, address and who can open it. For a new app, check the server size, memory, storage and cost. Review any proposed file changes and save a copy of your work.
+
+- **Approve and deploy** creates the new app. **Approve update** keeps your existing address, server and access settings.
+- **Change plan** lets you request changes before you decide. Review the revised plan.
+- **Cancel** stops deployment. Closing the review or letting it expire leaves the plan unapproved.
+
+Use the review to approve. A reply in chat can’t approve the plan. Claude Code may propose settings to protect passwords and keys across projects. Your coding tool may still ask for permission to edit files or upload code.
+
+## Open your app
+
+After deploying, KottonCloud checks that the app responds. When the check passes, choose **Open app** in chat. A new app also opens a launch page on your Mac with a copy button for the app link. If that page doesn’t open, use the links in chat.
+
+Choose **Invite users** to share a private app or **Manage access** to review public signup. Copying a link keeps the same access settings. Manage API keys in the dashboard and keep key values out of chat.
 
 ## Manual installation
 
@@ -61,7 +73,7 @@ Ask Codex to deploy with KottonCloud. If you need to select the skill, use the @
 
 ## Update
 
-Switching from Doorway keeps your apps, sign-in and passkeys. Keep only one copy active.
+Update only from the official source, `doorway-cloud/doorway-plugin`. Switching from Doorway keeps your apps, sign-in and passkeys. Keep only one copy active.
 
 **Claude Code**
 
@@ -75,7 +87,7 @@ Run `claude plugin marketplace update doorway`, then `claude plugin list`.
 
 1. Run `codex plugin list --json` **before updating**. Check whether `doorway@doorway` is installed from `doorway-cloud/doorway-plugin`.
 2. Run `codex plugin marketplace upgrade doorway`. The old entry may disappear from the list while still installed.
-3. If you confirmed the old installation and want to switch, run `codex plugin remove doorway@doorway`. If KottonCloud is missing, run `codex plugin add kottoncloud@doorway`.
+3. If you confirmed the old installation, check that KottonCloud is available. To switch from Doorway, run `codex plugin remove doorway@doorway`. If KottonCloud is missing, run `codex plugin add kottoncloud@doorway`.
 
 Start a new session. If Codex asks, [review the KottonCloud hook](#deploy-your-first-app).
 
@@ -88,6 +100,7 @@ Removing the plugin leaves your KottonCloud sign-in, key and settings on your Ma
 
 ## Safety
 
+- Review and launch pages open locally at `127.0.0.1`. Use them only for deployments you started. Never share those page addresses. Share the app link instead.
 - Approve only sign-ins you started. Use **app.kottoncloud.ai** for the dashboard and Mac approval. The passkey window stays on **app.doorway.cloud** so existing passkeys keep working.
 - The plugin checks commands and file actions in every project in the tool where you install it. It can block actions that would expose private keys or passwords. In Claude Code it also lets routine plugin tools run without asking every time.
 - In Codex the check works only after you trust it. Codex may still allow file access if a check fails. Keep permission prompts enabled, review what you approve and avoid permanent approvals.

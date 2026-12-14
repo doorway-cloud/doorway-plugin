@@ -145,6 +145,7 @@ export function syncTool(ctx) {
           next: 'If the owner said yes to the plan for this app in this conversation, call doorway_sync again with approved: true. Otherwise ask ask_the_owner as the last words of your message and end your turn; call doorway_sync with approved: true only after the owner\'s yes.' });
       }
     }
+    ctx.review?.target(app, root);
     const { found, entries } = walkProject(root, { bring, leaveOut, collect: way.way === 'pack' });
     const lines = lineEndingNotes(root);
     ctx.resetBuild?.(app.app_id);

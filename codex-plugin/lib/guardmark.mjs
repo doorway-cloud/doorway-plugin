@@ -222,12 +222,12 @@ export const callFolder = () => callStore.getStore()?.folder;
 // A tool that runs only with a mark (tools/index.mjs wraps every tool so, in a package whose HOST has guardMark).
 // name: the tool's short name; needsProjectDir: its schema requires project_dir; paths: () => paths().
 export function markGate(name, fn, { host, paths, needsProjectDir = false, now = () => Date.now(), platform = process.platform, windows }) {
-  return async (args = {}, progress) => {
+  return async (args = {}, progress, request) => {
     if (needsProjectDir && (typeof args?.project_dir !== 'string' || !args.project_dir)) {
       throw new Error(`Nothing was done: in ${host.name}, ${name} needs project_dir, the project folder as an absolute path.`);
     }
     if (platform === 'win32' && !windows) await loadWindowsChecks();
     const folderOfCall = takeMark({ p: paths(), tool: name, args, maxAgeMs: host.guardMark.maxAgeMs, trustHooks: host.words.trustHooks, now: now(), platform, windows });
-    return callStore.run({ folder: folderOfCall }, () => fn(args, progress));
+    return callStore.run({ folder: folderOfCall }, () => fn(args, progress, request));
   };
 }

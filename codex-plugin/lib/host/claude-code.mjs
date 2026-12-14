@@ -215,6 +215,7 @@ export function inPluginCache(bin, { marketplace = MARKETPLACE, plugin = PLUGIN_
 
 export const CLAUDE_CODE = Object.freeze({
   id: 'claude-code',
+  planReview: true,
   name: 'Claude Code',                       // in messages: "the copy Claude Code installed", "a new Claude Code session"
   // The folder Claude Code works in: it sets CLAUDE_PROJECT_DIR for a plugin's MCP server; else where it started.
   projectDir: () => process.env.CLAUDE_PROJECT_DIR || process.cwd(),
