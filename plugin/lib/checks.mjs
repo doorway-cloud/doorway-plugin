@@ -22,7 +22,12 @@ export function systemProblem({ platform = process.platform, node = process.vers
   // A place inside an open system where Doorway doesn't run yet (WSL inside Linux): the layer's own line.
   const notHere = system.notHere ? system.notHere() : null;
   if (notHere) return notHere;
-  if (Number(String(node).split('.')[0]) < 22) return `Doorway needs Node.js 22 or newer; ${system.here} has ${String(node).replace(/^v?/, 'v')}. Install a newer one from nodejs.org.`;
+  const major = Number(/^v?(\d+)\./.exec(String(node))?.[1]);
+  if (!(major >= 22)) {
+    const version = Number.isFinite(major) ? String(node).replace(/^v?/, 'v') : 'an unknown version';
+    if (system.key === 'mac') return `Doorway needs Node.js 22 or newer. This plugin started with ${version}. Start your coding app with Node.js 22 or newer, then retry. Your terminal may use a different version.`;
+    return `Doorway needs Node.js 22 or newer; ${system.here} has ${version}. Install a newer one from nodejs.org.`;
+  }
   for (const { file, missing } of system.requirements) if (!exists(file)) return missing;
   return null;
 }

@@ -1,5 +1,5 @@
 ---
-description: Deploy this project to Doorway (sign in, plan, approve, create the app, deploy over SSH)
+description: Deploy this project to KottonCloud (sign in, plan, approve, create the app, deploy over SSH)
 argument-hint: "[app name]"
 disable-model-invocation: true
 ---

@@ -89,6 +89,7 @@ export const DESKTOP = Object.freeze({
     mcpWhat: "Run the extension's MCP server on stdio, for the project folders given",
     loginNotices: 'update or files_moved',
     statusReady: CODEX.words.statusReady,
+    onboarding: 'Check folder.next first. Stop on declined or account_unknown. Require creation.allowed for new apps only. Verify existing app URLs and visibility.',
     // The last sentence of doorway_inspect's description (tools/inspect.mjs): no skill here says when to call it.
     inspectWhen: 'Call after doorway_login says signed_in, before the plan or the redeploy question, and again if you called it before the sign-in.',
     // What doorway_login's signed_in result says next (tools/login.mjs): no skill here says to inspect after the sign-in.

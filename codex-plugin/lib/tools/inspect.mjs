@@ -2,16 +2,20 @@
 // doorway_inspect: describe the local project for the plan (inspect.mjs does the reading), with its suggested
 // address, what it costs a month and the owner's apps.
 
-import { APPS_DOMAIN, CLI, DASHBOARD_URL, appUrl } from '../constants.mjs';
+import { ApiError } from '../api.mjs';
+import { APPS_DOMAIN, CLI, DASHBOARD_URL, SETTINGS, SUBDOMAIN_RE, appUrl } from '../constants.mjs';
+import { creationSnapshot } from '../creation.mjs';
+import { blocked, clearInspection, creationEligibility } from './eligibility.mjs';
+import { selectFolder } from './folders.mjs';
 import { HOST } from '../host/index.mjs';
 import { inspectProject } from '../inspect.mjs';
 import { toolProjectFolderLater } from '../project.mjs';
 import { TOOL_NAMES } from '../tool-names.mjs';
-import { SIZE_CHANGES, SIZE_NAMES, costOf, recoveryOf, schema } from './shared.mjs';
+import { SIZE_CHANGES, SIZE_NAMES, costOf, recoveryOf, schema, visibility } from './shared.mjs';
 
 // The description; its last sentence is the host's own when it has one (the desktop extension: it has no skill that
 // says when to call), and the frozen one everywhere else.
-export const inspectDescription = (layer = HOST) => 'Describe the local project for a Doorway deploy: runtime, start command, existing Procfile and deploy.sh, whether a /health route exists, how it binds its port, key NAMES found in .env files (never values), local data folders, a suggested name, subdomain, size and address (suggestion.url, on this Doorway\'s apps_domain), and the owner\'s existing apps. When the project looks like it needs what the beta can\'t do (inbound webhooks, an API other websites call, public pages), the result starts with beta_limits: tell the owner beta_limits.tell_the_owner before the plan. It never stops a deploy. When the project\'s identity helper or Procfile names an issuer that isn\'t this Doorway\'s sign-in, the result has other_issuer: name that change in the plan (or in the redeploy question), and only after the owner\'s yes, while you prepare the app, do what other_issuer.fix says and tell the owner other_issuer.tell_the_owner in one line. With issuer_search_incomplete, it may not have read every source file: run its search before the plan. ' + (layer.words?.inspectWhen ?? 'Call once, before writing the plan.');
+export const inspectDescription = (layer = HOST) => 'Follow folder.next first. Require creation.allowed for a new app. For an existing app verify its URL and visibility. Describe the local project for a Doorway deploy: runtime, start command, existing Procfile and deploy.sh, whether a /health route exists, how it binds its port, key NAMES found in .env files (never values), local data folders, a suggested name, subdomain, size and address (suggestion.url, on this Doorway\'s apps_domain), and the owner\'s existing apps. When the project looks like it needs what the beta can\'t do (inbound webhooks, an API other websites call, public pages), the result starts with beta_limits: tell the owner beta_limits.tell_the_owner before the plan. It never stops a deploy. When the project\'s identity helper or Procfile names an issuer that isn\'t this Doorway\'s sign-in, the result has other_issuer: name that change in the plan (or in the redeploy question), and only after the owner\'s yes, while you prepare the app, do what other_issuer.fix says and tell the owner other_issuer.tell_the_owner in one line. With issuer_search_incomplete, it may not have read every source file: run its search before the plan. ' + (layer.words?.inspectWhen ?? 'Call once, before writing the plan.');
 
 export const INSPECT = { name: TOOL_NAMES[1], title: 'Inspect this project',
   description: inspectDescription(HOST),
@@ -22,13 +26,24 @@ export const INSPECT = { name: TOOL_NAMES[1], title: 'Inspect this project',
 // your_apps shows. all is null when not signed in. account: the signed-in account's address, as doorway_login's
 // signed_in result already gives it to the AI, or null.
 const urlHost = u => { try { return new URL(u).hostname.toLowerCase().replace(/\.$/, ''); } catch { return null; } };
-export const SIGNED_OUT_NEXT = 'Not signed in, or the account\'s apps could not be read, so it is not known whether this app is in the owner\'s account. After doorway_login says signed_in, call doorway_inspect again before any plan or redeploy question; if it says this again, tell the owner that Doorway could not read the account\'s apps, and end your turn.';
+export const SIGNED_OUT_NEXT = 'Sign in with doorway_login, then call doorway_inspect again before proposing a new app or update.';
 export const ELSEWHERE_NEXT = 'Tell the owner tell_the_owner with every step in it, also "Not you? Sign out", and end your turn, before any plan. Don\'t offer to copy this project into another app of this account: that replaces what runs there. If the owner said not to make a new app, say nothing about a new app. Otherwise you may add one sentence: if the app at project_app.url is not theirs, they can ask you for a new app for this project. Give no name and no price for it. Plan a new app only when the owner asks for one. If the owner wants a new app, or names another app of this account as this project\'s app, say in the plan or the redeploy question that the Procfile\'s DOORWAY_APP_HOST must change to that app\'s host first. After the owner switched accounts, call doorway_login, then call doorway_inspect one more time: the new account has other apps.';
 export function projectApp(host, all, layer = HOST, account = null) {
   const url = `https://${host}`;
   if (!all) return { url, next: SIGNED_OUT_NEXT };
   const mine = all.find(a => urlHost(a.url) === host);
-  if (mine) return { url: mine.url, name: mine.name, subdomain: mine.subdomain, status: mine.status, in_your_apps: true };
+  if (mine) return { url: mine.url, name: mine.name, subdomain: mine.subdomain, status: mine.status, ...visibility(mine), in_your_apps: true };
+  // A historic address is only a hint. Require this account's canonical URL and the same single slug.
+  const [slug, ...labels] = host.split('.');
+  if (SUBDOMAIN_RE.test(slug) && SETTINGS.app_host_aliases?.includes(labels.join('.'))) {
+    const current = all.find(a => a.subdomain === slug && a.url === appUrl(slug));
+    if (current) return {
+      url: current.url, name: current.name, subdomain: slug, status: current.status, ...visibility(current),
+      in_your_apps: true, previous_url: url,
+      next: `Explain that ${url} now points to ${current.url}. Include the Procfile host and any other_issuer edits in the redeploy question. ` +
+        `After approval, set DOORWAY_APP_HOST to ${slug}.${APPS_DOMAIN} before copying. Coordinate removal of any legacy identity setting with the operator.`,
+    };
+  }
   // The dashboard's own words (backend pages: the section "Laptops", its button "Remove", which asks for a passkey).
   const dash = `open the Doorway dashboard at ${DASHBOARD_URL} with the account this laptop uses now and, under Laptops, press Remove for this laptop (it asks for your passkey)`;
   const how = layer.terminalCommand ? `run ${CLI} logout in a terminal, or ${dash}` : dash;
@@ -43,33 +58,69 @@ export function inspectTool(ctx) {
   const { api, getCredential, prices } = ctx;
 
   return async function doorway_inspect({ project_dir } = {}) {
+    const inspection = clearInspection(ctx);
     const root = await toolProjectFolderLater(ctx, project_dir);   // refused before anything is read (project.mjs)
-    let email = null, apps = null, all = null, recovery = {};
+    const folder = selectFolder(root);
+    let me = null, signedIn = false, all = null;
     if (await getCredential()) {
-      try { const me = await api.me(); const list = (await api.apps()).apps || []; email = me.email; recovery = recoveryOf(me); all = list; apps = all.slice(0, 20).map(a => ({ app_id: a.app_id, name: a.name, subdomain: a.subdomain, status: a.status, url: a.url })); }
-      catch { /* report signed_in false below */ }
+      try {
+        me = await api.me();
+        signedIn = typeof me?.email === 'string' && me.email.trim() ? true : null;
+      } catch (err) {
+        signedIn = err instanceof ApiError && err.status === 401 ? false : null;
+      }
+      if (signedIn) {
+        try {
+          const list = (await api.apps()).apps;
+          if (Array.isArray(list) && list.every(app => app && typeof app.app_id === 'string')) all = list;
+        } catch { /* An app-list outage says nothing about the sign-in. */ }
+      }
+    }
+    const account = creationEligibility(me);
+    if (signedIn === false) account.creation = blocked('signed_out', 'Sign in to Doorway first.', 'Call doorway_login.');
+    if (signedIn && !all) account.creation = blocked('apps_unavailable', 'Doorway couldn’t load your apps. Try again.',
+      'Retry doorway_inspect before any plan. Do not repeat sign-in.');
+    const apps = all?.slice(0, 20).map(a => ({ app_id: a.app_id, name: a.name, subdomain: a.subdomain, status: a.status, url: a.url, ...visibility(a) })) ?? null;
+    const common = { apps_domain: APPS_DOMAIN, signed_in: signedIn, your_apps: apps, ...recoveryOf(me) };
+    if (folder) return { ...common, project_dir: root, folder, next: folder.next, waitlisted: account.waitlisted,
+      creation: blocked('project_required', folder.tell_the_owner || 'Choose the existing app folder.', folder.next) };
+    const email = me?.email;
+    let snapshot;
+    if (account.creation.allowed) {
+      try { snapshot = creationSnapshot(root); }
+      catch { account.creation = blocked('project_unverified', 'Doorway couldn’t verify this folder. Check the project and try again.'); }
     }
     const result = inspectProject(root, { email });
     result.suggestion.url = appUrl(result.suggestion.subdomain);      // the address the plan names
-    const sizes = email ? await prices() : null;
-    if (sizes) {               // what the plan says it costs a month, and what the other sizes and disks cost
-      const cost = costOf(sizes, result.suggestion.size, result.suggestion.disk_gb);
-      if (cost) {
-        const { size, disk_gb } = result.suggestion;
-        const memory = sizes.sizes.find(s => s.size === size).memory_gib;
-        result.suggestion.monthly = cost.text;  // retain the full breakdown for follow-up questions
-        if (Number.isFinite(memory) && Number.isFinite(cost.usd_month)) {
-          result.suggestion.server_summary = `${SIZE_NAMES[size]} VM · ${memory} GB memory · ${disk_gb} GB storage · ` +
-            `$${cost.usd_month.toFixed(2)}/month estimated plus traffic · Free during beta`;
-        }
-      }
+    const sizes = account.creation.allowed ? await prices({ refresh: true }) : null;
+    const { size, disk_gb } = result.suggestion;
+    const cost = costOf(sizes, size, disk_gb);
+    if (ctx.inspection !== inspection) throw new Error('The account or project changed. Check this app again before proposing a plan.');
+    if (cost) {
+      ctx.inspectedSnapshot = snapshot;
+      ctx.inspectedOwner = me.user_id;
+      ctx.inspectedProject = root;
+      ctx.quotedPrices = sizes;
+      const memory = sizes.sizes.find(s => s.size === size).memory_gib;
+      result.suggestion.today = '$0 today in beta';
+      result.suggestion.monthly = cost.text;
+      result.suggestion.server_summary = `${SIZE_NAMES[size]} VM · ${memory} GB memory · ${disk_gb} GB storage · ` +
+        `$${cost.usd_month.toFixed(2)}/month estimated plus traffic · Free during beta`;
       result.prices = { sizes: Object.fromEntries(sizes.sizes.map(s => [s.size, { memory_gib: s.memory_gib, usd_month: s.usd_month }])),
         disks: Object.fromEntries(sizes.disks.map(d => [d.disk_gb, d.usd_month])), fixed_usd_month: sizes.fixed_usd_month,
         note: 'A month in all is the size\'s price, the disk\'s and the fixed part. ' + SIZE_CHANGES };
     }
-    return { ...result, apps_domain: APPS_DOMAIN, signed_in: Boolean(email), your_apps: apps,
-      ...(result.procfile.app_host ? { project_app: projectApp(result.procfile.app_host, all, ctx.host || HOST, email) } : {}),
-      doorway_adds: ['Procfile', 'deploy.sh', '/health'].filter(f => (f === 'Procfile' ? !result.procfile.exists : f === 'deploy.sh' ? !result.deploy_sh.exists : !result.health_route)),
-      ...recovery };
+    if (account.creation.allowed && !result.suggestion.server_summary) {
+      account.creation = blocked('pricing_unavailable', 'Doorway couldn’t verify the current price. Try again.', 'Retry doorway_inspect before approval.');
+    }
+    if (!account.creation.allowed && signedIn !== false) delete result.suggestion;
+    const project = result.procfile.app_host && projectApp(result.procfile.app_host, all, ctx.host || HOST, email);
+    if (project && !all && signedIn !== false) project.next = account.creation.next;
+    return { ...result, ...common, ...account,
+      ...(project ? { project_app: project } : {}),
+      ...(!account.creation.allowed ? { next: account.creation.next } : {}),
+      ...(account.creation.allowed || project?.in_your_apps ? {
+        doorway_adds: ['Procfile', 'deploy.sh', '/health'].filter(f => (f === 'Procfile' ? !result.procfile.exists : f === 'deploy.sh' ? !result.deploy_sh.exists : !result.health_route)),
+      } : {}) };
   };
 }

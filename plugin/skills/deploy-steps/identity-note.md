@@ -2,10 +2,10 @@
 
 # Reading the visitor from Doorway's identity note
 
-Doorway's gate signs visitors in before any request reaches the app, and lets in only people the owner invited. The app never handles sign-in. Instead, every request carries a short-lived note from the gate:
+Doorway's gate signs visitors in before any request reaches the app, including when public signup is enabled. Private apps also require an invite or approval. The app never handles sign-in. Instead, every request carries a short-lived note from the gate:
 
 - Header `Doorway-Identity`: an ES256 JWT with a `kid` in its header.
-- Claims: `iss` = `https://signin.doorway.cloud`, `aud` = the app's host (its URL without `https://`), `sub` = the visitor's stable ID, `email`, `iat`, and `exp` (60 seconds after `iat`).
+- Claims: `iss` = `https://signin.kottoncloud.ai`, `aud` = the app's host (its URL without `https://`), `sub` = the visitor's stable ID, `email`, `iat`, and `exp` (60 seconds after `iat`).
 - Public keys: `https://<app host>/__doorway/jwks.json`, which needs no sign-in. Keep the key set for at most 10 minutes, and fetch it again when a note names a `kid` it doesn't have (at most every 30 seconds). A key Doorway drops then stops working within 10 minutes.
 - `doorway_status` returns these values as `identity_note` once the app is ready.
 

@@ -38,7 +38,10 @@ export function doorwayTools(deps) {
   };
   const api = client({ base: apiBase, getCredential, fetchImpl: deps.fetchImpl || fetch });
   let table = null;               // GET /v1/sizes, once it answered
-  const prices = async () => { if (!table) table = await api.sizes().catch(() => null); return table; };
+  const prices = async ({ refresh = false } = {}) => {
+    if (refresh || !table) table = await api.sizes().catch(() => null);
+    return table;
+  };
   // The first run's check of this computer (checks.mjs), once per process, and the one-time move of this build's
   // files (migrate.mjs), told once, on the first tool result.
   let problem;
@@ -101,7 +104,15 @@ export function doorwayTools(deps) {
   // In a package whose AI tool stops a call after a fixed time (HOST.callSeconds: Codex), every call ends within it
   // (host/limit.mjs). callLimitMs: only tests give it, for a small limit. The Claude Code package never comes here.
   const limitMs = deps.callLimitMs ?? (HOST.callSeconds ? HOST.callSeconds * 1000 : null);
-  const said = HOST.words.outOfTime || (name => `${name} didn't finish in time. Call ${name} again with the same arguments.`);
+  const said = name => {
+    if (name === 'doorway_sync' || name === 'doorway_run') {
+      return `${name} stopped waiting. Check the original job ID. If the result is unknown, stop. Do not repeat the operation.`;
+    }
+    if (name === 'doorway_create_app') {
+      return 'The server request timed out. Check the original app in the dashboard. Do not change the target or upload files. Only retry the same approved plan.';
+    }
+    return HOST.words.outOfTime?.(name) || `${name} didn't finish in time. Call ${name} again with the same arguments.`;
+  };
   const limit = !limitMs ? (name, fn) => fn : (name, fn) => limitCall(limitMs, fn, { name, said });
   for (const name of TOOL_NAMES) tools[name] = limit(name, gate(name, tools[name]));
   return tools;

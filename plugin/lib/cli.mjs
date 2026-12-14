@@ -5,7 +5,7 @@
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import { ApiError, client, findApp } from './api.mjs';
-import { API_BASE, CLI, ENV, FIRST_LOOK, TERMINAL_COMMAND, VERSION, dashboardFor, paths } from './constants.mjs';
+import { API_BASE, BRAND, CLI, ENV, FIRST_LOOK, TERMINAL_COMMAND, VERSION, dashboardFor, paths } from './constants.mjs';
 import { systemProblem } from './checks.mjs';
 import { daysLeft, keyState, thisLaptop, todayUtc, warning } from './laptops.mjs';
 import * as login from './loginProtocol.mjs';
@@ -104,8 +104,9 @@ async function cmdLogin(args, out, deps) {
     const { loginId, approveUrl, confirmCode } = await login.start({ base: deps.apiBase, deviceName: label, publicKey: key.publicKey, fingerprint: key.fingerprint, challenge, redirectUri: listener.redirectUri, state });
     if (confirmCode) out(`Code:        ${confirmCode}`);
     out('');
-    out(confirmCode ? 'Check that the page shows the same device name and fingerprint, type the code, then approve. If you are new to Doorway, the page first asks you to continue with Google and make a passkey. The page asks for your passkey only if this laptop is new or its approval is running out.'
-      : 'Check that the page shows the same device name and fingerprint, then approve. If you are new to Doorway, the page first asks you to continue with Google and make a passkey. The page asks for your passkey only if this laptop is new or its approval is running out.');
+    out(`Check that the page shows the same device name and fingerprint,${confirmCode ? ' type the code,' : ''} then approve. ` +
+      `If you are new to ${BRAND}, the page first asks you to continue with Google and make a passkey. ` +
+      'The page asks for your passkey only if this laptop is new or its approval is running out.');
     if (args.includes('--no-browser')) out(`Open: ${approveUrl}`);
     else { out(`Opening ${approveUrl}`); await deps.openUrl(approveUrl).catch(() => out(`Could not open a browser. Open: ${approveUrl}`)); }
     out('Waiting for approval (up to 10 minutes)...');

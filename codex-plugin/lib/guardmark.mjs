@@ -61,7 +61,7 @@ export function canonicalJson(value, depth = 0) {
 export const argsHash = args => crypto.createHash('sha256').update(canonicalJson(args ?? {}), 'utf8').digest('hex');
 
 // What the engine says when a call has no mark, or the marks folder can't be trusted.
-export const NO_MARK = trustHooks => `Doorway's safety check didn't run. Review the Doorway entry ${trustHooks}. If you trust it, select Trust and retry.`;
+export const NO_MARK = trustHooks => `Doorway's safety check didn't run. It helps keep passwords and API keys private across Codex projects. Review the Doorway entry ${trustHooks}. If you trust it, select Trust and retry.`;
 // The guard did check this very call (same tool, same arguments), but longer ago than the limit. Codex runs the hook
 // before it asks the owner to approve the call, so an approval answered late finds the mark too old. The hooks are
 // fine then, and telling the owner to trust them again would send them to the wrong place (seen on November 21,

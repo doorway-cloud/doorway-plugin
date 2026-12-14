@@ -13,7 +13,7 @@ import { readableTime } from '../recovery.mjs';
 import { KNOWN_HOSTS_SHOWN, SSH_CONFIG_SHOWN } from '../shown.mjs';
 import { hostEntry, rsyncCommand, saveHost, sshCommand, trashFolder } from '../sshconfig.mjs';
 import { TOOL_NAMES } from '../tool-names.mjs';
-import { SIZE_NAMES, recoveryOf, schema, target } from './shared.mjs';
+import { SIZE_NAMES, recoveryOf, schema, target, visibility } from './shared.mjs';
 
 // The longest a doorway_status call waits for the VM, and its wait when the call names none (seconds).
 const STATUS_WAIT = HOST.waits.status;
@@ -104,7 +104,7 @@ export function statusTool(ctx) {
     const way = deployWith({ host: ctx.host || HOST, programs: ctx.programs || PLATFORM.programs });
     const result = {
       ready: true,
-      app: { app_id: app.app_id, name: app.name, subdomain: app.subdomain, status: app.status, ...sizeOf(app, table()) },
+      app: { app_id: app.app_id, name: app.name, subdomain: app.subdomain, status: app.status, ...visibility(app), ...sizeOf(app, table()) },
       ...healthOf(app),
       url: app.url, dashboard_url: dashboardFor(app.app_id),
       ssh_alias: alias(entry.subdomain), ssh: sshCommand(entry.subdomain), rsync: rsyncCommand(entry.subdomain, when),
@@ -136,7 +136,7 @@ export function statusTool(ctx) {
     if (!subdomain && !app_id) {
       const [{ apps = [] }, sizes] = await Promise.all([api.apps(), prices()]);
       return { apps: apps.map(a => ({ app_id: a.app_id, name: a.name, subdomain: a.subdomain, status: a.status, url: a.url,
-        ...sizeOf(a, sizes), ...healthOf(a) })), dashboard_url: dashboardFor() };
+        ...visibility(a), ...sizeOf(a, sizes), ...healthOf(a) })), dashboard_url: dashboardFor() };
     }
     const deadline = endBy(Date.now() + statusWait(wait_seconds) * 1000);     // or the end of a limited call's time
     const listed = await findApp(api, { subdomain, appId: app_id });

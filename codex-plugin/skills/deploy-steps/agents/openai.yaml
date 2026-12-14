@@ -12,5 +12,5 @@ dependencies:
   tools:
     - type: "mcp"
       value: "doorway"
-      description: "Doorway"
+      description: "KottonCloud"
       transport: "stdio"

@@ -36,7 +36,7 @@ const noAnswerError = (ms, e, host, base) => Object.assign(new Error(withHint(no
 
 // host: only tests give it.
 export function client({ base = API_BASE, getCredential, fetchImpl = fetch, host = HOST }) {
-  async function call(method, path, body, { timeoutMs = 20000 } = {}) {
+  async function call(method, path, body, { timeoutMs = 20000, creation } = {}) {
     const credential = await getCredential();
     if (!credential) throw new ApiError(401, 'signed_out', `Not signed in. Run ${CLI} login.`);
     const ms = within(timeoutMs);           // timeoutMs, or what is left of a call that has a limit
@@ -45,7 +45,8 @@ export function client({ base = API_BASE, getCredential, fetchImpl = fetch, host
     try {
       res = await fetchImpl(base + path, {
         method,
-        headers: { Authorization: `Bearer ${credential}`, Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}) },
+        headers: { Authorization: `Bearer ${credential}`, Accept: 'application/json', ...(body ? { 'Content-Type': 'application/json' } : {}),
+          ...(creation ? { 'Idempotency-Key': creation.key, 'X-Doorway-Owner': creation.owner } : {}) },
         body: body ? JSON.stringify(body) : undefined,
         signal: AbortSignal.timeout(ms),
         redirect: 'error',
@@ -83,8 +84,11 @@ export function client({ base = API_BASE, getCredential, fetchImpl = fetch, host
   }
   // Creating an app can take close to API Gateway's 30 seconds. The backend resumes an earlier try at the
   // same app, so after a timeout, a lost connection or a 5xx the same request is sent once more.
-  async function createApp({ name, subdomain, size, disk_gb }) {
-    const send = () => call('POST', '/v1/apps', { name, subdomain, size, ...(disk_gb === undefined ? {} : { disk_gb }) }, { timeoutMs: 35000 });
+  async function createApp({ name, subdomain, size, disk_gb }, creation) {
+    // Older servers reject any explicit visibility. They must not silently ignore a creation ID.
+    const send = () => call('POST', '/v1/apps', { name, subdomain, size, ...(disk_gb === undefined ? {} : { disk_gb }),
+      ...(creation ? { visibility: 'private' } : {}) },
+      { timeoutMs: 35000, creation });
     try {
       return await send();
     } catch (e) {
@@ -92,7 +96,14 @@ export function client({ base = API_BASE, getCredential, fetchImpl = fetch, host
         : e?.name === 'TimeoutError' || e?.name === 'AbortError' || e instanceof TypeError;
       if (!again) throw e;
       if (timeLeft() < SECOND_TRY_MS) throw Object.assign(e, { retried: false });
-      return send();
+      creation?.recheck();
+      try { return await send(); }
+      catch (retry) {
+        // A later refusal cannot establish whether the first POST succeeded.
+        // Retain its uncertain result so the caller reconciles the original key.
+        if (creation && retry instanceof ApiError && retry.status < 500) throw e;
+        throw retry;
+      }
     }
   }
   const id = appId => encodeURIComponent(appId);
@@ -102,6 +113,7 @@ export function client({ base = API_BASE, getCredential, fetchImpl = fetch, host
     app: appId => call('GET', `/v1/apps/${id(appId)}`),
     sizes: () => call('GET', '/v1/sizes'),          // the price table (Change size): what each size and disk costs a month
     createApp,
+    creation: key => call('GET', `/v1/app-creations/${id(key)}`),
     resync: () => call('POST', '/v1/devices/resync'),
     keyNames: appId => call('GET', `/v1/apps/${id(appId)}/keys`),
     cancelRecovery: () => call('DELETE', '/v1/recovery'),
@@ -111,7 +123,8 @@ export function client({ base = API_BASE, getCredential, fetchImpl = fetch, host
 // Find an app by subdomain or app_id in GET /v1/apps.
 export async function findApp(api, { subdomain, appId }) {
   const { apps = [] } = await api.apps();
-  const app = apps.find(a => (appId && a.app_id === appId) || (subdomain && a.subdomain === subdomain));
+  const app = (appId || subdomain) && apps.find(a => (appId === undefined || a.app_id === appId)
+    && (subdomain === undefined || a.subdomain === subdomain));
   if (!app) throw new ApiError(404, 'not_found', `No app ${subdomain || appId} in your account. If the name is right, the app may be in another Doorway account: tell the owner, and don't use a different app in its place.`);
   return app;
 }

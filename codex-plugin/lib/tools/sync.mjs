@@ -13,6 +13,7 @@ import { PLATFORM } from '../platform/index.mjs';
 import { toolProjectFolderLater } from '../project.mjs';
 import { hostEntry } from '../sshconfig.mjs';
 import { runCopy } from '../sync/copy.mjs';
+import { recoverJob, trackJob } from '../sync/receipts.mjs';
 import { jobRegistry } from '../sync/jobs.mjs';
 import { BRING_NAMES, checkBring, checkLeaveOut } from '../sync/leave-outs.mjs';
 import { sweepPrivate } from '../sync/ssh-settings.mjs';
@@ -24,6 +25,7 @@ import { settled } from './status.mjs';
 
 // The longest a doorway_sync call waits for its copy, and its wait when the call names none (seconds); read as
 // doorway_status reads its own.
+export const UNKNOWN_COPY = 'Doorway knows nothing about that copy. Check the original app and upload status. Do not repeat the copy without verifying the destination and getting approval.';
 const SYNC_WAIT = HOST.waits.sync;
 const syncWait = s => (Number.isFinite(s) && s >= 0 ? Math.min(SYNC_WAIT.max, s) : SYNC_WAIT.default);
 const LEFT_OUT_SHOWN = 20;
@@ -98,7 +100,11 @@ export function syncTool(ctx) {
     sweepPrivate(p());
     if (args.job !== undefined) {
       const job = registry.get(args.job);
-      if (!job) throw new Error('Doorway knows nothing about that copy (the engine may have restarted since it began), so its state is not known: start the copy again with doorway_sync.');
+      if (!job) {
+        const receipt = await recoverJob(ctx, args.job, true);
+        if (receipt) return receipt;
+        throw new Error(UNKNOWN_COPY);
+      }
       return answer(job, deadline);
     }
     const leaveOut = checkLeaveOut(args.leave_out);
@@ -111,6 +117,8 @@ export function syncTool(ctx) {
     const note = 'A copy of this app was already running, so nothing new was started: this is that copy.';
     if (already()) return { ...(await answer(already(), deadline)), note };
     const app = await api.app(listed.app_id);
+    if (app.app_id !== listed.app_id || app.subdomain !== listed.subdomain) throw new Error('The destination changed. Check the app again.');
+    const credential = await ctx.getCredential?.();
     const not = (message, extraFields = {}) => ({ ok: false, started: false, status: app.status, message, dashboard_url: dashboardFor(app.app_id), ...extraFields });
     if (app.status === 'failed' || app.status === 'deleting') return not(`The app is ${app.status}. Check the dashboard.`);
     const message = settled(app);
@@ -147,6 +155,7 @@ export function syncTool(ctx) {
       return (way.way === 'pack' ? runPack({ ...run, entries, form: way.send, executable: way.executable }) : runCopy(run))
         .finally(() => { if (dir) dirs.delete(dir); });
     });
+    trackJob(ctx, job, credential, app, 'copy', root);
     job.extra = { way: way.way, left_out: found.slice(0, LEFT_OUT_SHOWN).map(f => ({ path: shown(f.path), why: f.why })),
       ...(found.length > LEFT_OUT_SHOWN ? { left_out_not_shown: found.length - LEFT_OUT_SHOWN } : {}),
       ...(lines.length ? { line_endings: { tell_the_owner: lines.join(' ') } } : {}) };

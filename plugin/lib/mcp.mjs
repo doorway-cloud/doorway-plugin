@@ -14,7 +14,7 @@ import { DISPLAY_NAME, MCP_SERVER, SETTINGS, VERSION } from './constants.mjs';
 import { recordEngine } from './firstlook.mjs';
 import { HOST, otherHostFor } from './host/index.mjs';
 import { SSH_CONFIG_ARG } from './shown.mjs';
-import { TOOLS } from './tools.mjs';
+import { TOOL_METADATA, TOOLS, brandText } from './tools.mjs';
 import { noteClient } from './tools/login.mjs';
 
 export const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
@@ -23,7 +23,7 @@ export const SERVER_INFO = { name: MCP_SERVER, title: DISPLAY_NAME, version: VER
 // enabled builds apart), then the rest.
 export const INSTRUCTIONS = [
   SETTINGS.instructions_lead,
-  'Doorway hosts this project as a private app on its own VM, behind Doorway\'s sign-in gate.',
+  'New apps start private. Public signup allows any Google account. Preserve visibility on updates.',
   // An AI tool with words of its own for the deploy (Codex: how its owner starts a skill, the tools path only).
   ...(HOST.words.instructionsDeploy ? [HOST.words.instructionsDeploy(HOST.deploySkill)] : [
     // A layer that deploys with the tools (deploysWithTools: Claude Code) names them; else the rsync and ssh commands.
@@ -32,15 +32,35 @@ export const INSTRUCTIONS = [
       `To deploy, ${HOST.deployCommand ? `the owner runs ${HOST.deployCommand}; follow` : 'follow'} the ${HOST.deploySkill} skill: doorway_login, doorway_inspect, a plan of at most 70 words, the owner's explicit approval, doorway_create_app, doorway_status until ready, then the rsync command doorway_status returned (a fresh one for every sync) and ssh with -F ${SSH_CONFIG_ARG}.`,
       'If doorway_status returns deploy_with: "tools", use doorway_sync and doorway_run in place of the rsync and ssh commands.'])]),
   'Never read .env files (doorway_inspect lists key names), never print environment variables or credentials, and never ask for a key value.',
+  HOST.words.onboarding || 'Before sign-in, use the chat and read-only file names to locate the existing app in this workspace. Never create an empty project or search elsewhere. For uncertainty call doorway_inspect and follow folder.next before opening a browser. Stop on declined or account_unknown. Respect folder.next and creation.allowed. A blocked new app leaves existing apps available. Verify an existing URL and visibility before an update. Never pick a target by name alone.',
   'Owners add key values and invite people in the Doorway dashboard; no tool here adds people.',
-  'Every visitor signs in at the gate, so the beta has no public pages and no inbound webhooks: if doorway_inspect returns beta_limits, tell the owner beta_limits.tell_the_owner before the plan.',
+  'Every visitor signs in at the gate, so the beta has no anonymous pages and no inbound webhooks: if doorway_inspect returns beta_limits, tell the owner beta_limits.tell_the_owner before the plan.',
   'If doorway_inspect returns other_issuer, the project\'s identity helper or Procfile names an issuer that isn\'t this Doorway\'s sign-in: name that change in the plan (or in the redeploy question), and only after the owner\'s yes, while preparing the app, do what other_issuer.fix says and tell the owner other_issuer.tell_the_owner in one line.',
   'If a result has recovery, someone asked to recover the owner\'s Doorway account: tell the owner recovery.tell_the_owner in one line.',
   'If doorway_status says an app is down, its /health failed Doorway\'s last 3 checks: tell the owner down.tell_the_owner in one line.',
   'An app\'s size and data disk change only on the Doorway dashboard, under Change size; no tool here changes them.',
-].filter(Boolean).join(' ');
+].filter(Boolean).map(brandText).join(' ');
 
 const errorText = e => String(e?.message || e || 'error').slice(0, 500);
+
+// Use only known phases. An elapsed message never echoes input or claims that
+// a server, upload or release is ready before the corresponding tool returns.
+export function elapsedProgress(name, args, progress) {
+  const stage = {
+    doorway_login: 'Checking sign-in',
+    doorway_inspect: 'Checking the project and account',
+    doorway_create_app: 'Checking the server request',
+    doorway_status: 'Checking server status',
+    doorway_sync: 'Waiting for the code transfer',
+    doorway_keys: 'Checking required keys',
+    doorway_run: new Map([['deploy', 'Building the app'], ['restart', 'Starting the app'],
+      ['health', 'Checking that the app responds']]).get(args.step) || 'Waiting for the server step',
+  }[name];
+  const started = Date.now();
+  const timer = setInterval(() => progress(`${stage} · ${Math.floor((Date.now() - started) / 1000)}s elapsed`), 30000);
+  timer.unref?.();
+  return () => clearInterval(timer);
+}
 // What a failed tool call says to the AI. The two errors of api.mjs that mean "no sign-in" (status 401) say "Run
 // <command> login". Where the owner has no terminal command of this package (the desktop extension ships none, and
 // the Cowork package never links one), that leads nowhere, so the layer's own sentence (HOST.words.signedOut) is said
@@ -156,6 +176,7 @@ export function serve({ input, output, tools: given, toolsFor = null, log = () =
     const token = params?._meta?.progressToken;
     let step = 0;
     const progress = token === undefined ? () => {} : message => send({ jsonrpc: '2.0', method: 'notifications/progress', params: { progressToken: token, progress: ++step, message } });
+    const stop = token === undefined ? null : elapsedProgress(name, args, progress);
     try {
       const result = await tools[name](args, progress);
       reply(id, { content: [{ type: 'text', text: JSON.stringify(result, null, 2) }] });
@@ -163,6 +184,8 @@ export function serve({ input, output, tools: given, toolsFor = null, log = () =
       const text = toolError(e);
       log(`${name} failed: ${text}`);
       reply(id, { isError: true, content: [{ type: 'text', text }] });
+    } finally {
+      stop?.();
     }
   }
 
@@ -184,7 +207,7 @@ export function serve({ input, output, tools: given, toolsFor = null, log = () =
         return;
       }
       case 'ping': reply(id, {}); return;
-      case 'tools/list': reply(id, { tools: TOOLS }); return;
+      case 'tools/list': reply(id, { tools: TOOL_METADATA }); return;
       case 'tools/call': void call(id, params); return;
       default: fail(id, -32601, `Method not found: ${method.slice(0, 80)}`);
     }

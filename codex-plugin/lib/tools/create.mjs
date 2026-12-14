@@ -3,6 +3,8 @@
 // backend refused one.
 
 import { ApiError, REDIRECTED } from '../api.mjs';
+import { CreationError, creationRecords, createOrRecover } from '../creation.mjs';
+import { creationEligibility } from './eligibility.mjs';
 import { CLI, DISK_SIZES, SIZES, SUBDOMAIN_RE, dashboardFor } from '../constants.mjs';
 import { HOST } from '../host/index.mjs';
 import { TOOL_NAMES } from '../tool-names.mjs';
@@ -12,6 +14,7 @@ import { SIZE_CHANGES, costOf, schema } from './shared.mjs';
 // some (else the first text here), then what Claude asks the owner. An unknown 409 keeps the old words.
 const DASHBOARD = dashboardFor();
 const REFUSED = {
+  create_conflict: ['This address or creation request is already in use.', 'Check the original app on the dashboard. An update requires separate approval. Do not copy files or create another app.'],
   subdomain_taken: ['That address is already taken.', 'Suggest another subdomain and ask the owner.'],
   app_deleted: ['The owner deleted the app at this address. It can be brought back with Undo on the dashboard for a few days.',
     `Ask the owner whether to Undo the delete on the dashboard (${DASHBOARD}) or to use another subdomain. Don't deploy into the deleted app.`],
@@ -54,6 +57,7 @@ export const CREATE = { name: TOOL_NAMES[2], title: 'Create the Doorway app',
 // ctx (index.mjs): the API client and the price table.
 export function createTool(ctx) {
   const { api, prices } = ctx;
+  const begin = creationRecords(ctx);
 
   return async function doorway_create_app({ name, subdomain, size, disk_gb = DISK_SIZES[0], approved }) {
     if (approved !== true) throw new Error('Show the owner the plan and wait for an explicit yes before creating the app.');
@@ -61,16 +65,34 @@ export function createTool(ctx) {
     if (!SUBDOMAIN_RE.test(String(subdomain))) throw new Error('subdomain must be 3 to 32 lowercase letters, digits and single hyphens, starting with a letter');
     if (!Object.hasOwn(SIZES, size)) throw new Error('size must be small, medium or large');
     if (!Number.isInteger(disk_gb) || !DISK_SIZES.includes(disk_gb)) throw new Error('disk_gb must be 20, 50 or 100');
+    const project = ctx.inspectedProject;
+    const inspection = ctx.inspection;
+    const quoted = ctx.quotedPrices;
+    const me = await api.me();
+    const { creation } = creationEligibility(me);
+    if (!creation.allowed) throw new Error(`${creation.tell_the_owner} ${creation.next}`);
+    const sizes = await prices({ refresh: true });
+    const cost = costOf(sizes, size, disk_gb);
+    const approvedCost = costOf(quoted, size, disk_gb);
+    if (!cost || (approvedCost && (cost.text !== approvedCost.text || sizes.region !== quoted.region))) {
+      throw new Error('Doorway could not verify the price. Check the price and plan again before creating an app.');
+    }
+    if (!project || ctx.inspectedProject !== project || ctx.inspection !== inspection ||
+        ctx.inspectedOwner !== me.user_id || !approvedCost || quoted !== ctx.quotedPrices) {
+      throw new Error('The account or project changed. Inspect the app again and confirm a new plan.');
+    }
+    const plan = { name: name.normalize('NFKC').trim().replace(/ +/g, ' '), subdomain, size, disk_gb };
+    const operation = begin(me.user_id, plan, [sizes.region, cost.text]);
     try {
-      const app = await api.createApp({ name: name.trim(), subdomain, size, disk_gb });
-      const sizes = await prices();
+      const app = await createOrRecover(api, plan, operation);
       const s = (sizes?.sizes || []).find(x => x.size === app.size);
-      const cost = costOf(sizes, app.size, disk_gb);
       return { app_id: app.app_id, name: app.name, subdomain: app.subdomain, url: app.url, size: app.size,
-        ...(s ? { memory_gib: s.memory_gib } : {}), disk_gb, ...(cost ? { monthly: cost } : {}), status: app.status,
+        memory_gib: s.memory_gib, disk_gb: app.disk_gb, ...(app.disk_gb_target ? { disk_growing_to: app.disk_gb_target } : {}),
+        monthly: cost, status: app.status, visibility: app.visibility,
         dashboard_url: dashboardFor(app.app_id), size_changes: SIZE_CHANGES,
         next: 'Prepare Procfile, deploy.sh and /health, then call doorway_status until ready.' };
     } catch (e) {
+      if (e instanceof CreationError) throw e;
       if (e instanceof ApiError && e.code === 'passkey_required') throw new Error('The owner has no passkey yet. Call doorway_login and let them finish the browser page.');
       if (e instanceof ApiError && e.status === 403 && e.code === 'waitlisted') throw new Error(`${sentence(e.said || WAITLISTED[0])} ${WAITLISTED[1]}`);
       if (e instanceof ApiError && e.status === 409 && Object.hasOwn(REFUSED, e.code)) {
@@ -80,7 +102,7 @@ export function createTool(ctx) {
       if (e instanceof ApiError && e.status === 409) throw new Error(`That subdomain is taken or not allowed (${e.code}). Suggest another and ask the owner.`);
       if (e instanceof ApiError && e.code === 'no_capacity') throw new Error('AWS has no room for a new VM right now. Tell the owner and try again later.');
       // retried false: the call had no time left for the second request (host/limit.mjs).
-      if (!(e instanceof ApiError) || e.status >= 500) throw new Error(`Creating the app didn't finish (${whyUnfinished(e)})${e.retried === false ? '' : ', even on a second try'}. Call doorway_create_app once more with the same arguments; Doorway picks up where it stopped.`);
+      if (!(e instanceof ApiError) || e.status >= 500) throw new Error(`Doorway couldn't confirm creation (${whyUnfinished(e)})${e.retried === false ? '' : ', even on a second try'}. Check the original app on the dashboard. Do not upload files or create another app. Only retry the same approved plan.`);
       throw e;
     }
   };

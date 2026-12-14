@@ -80,7 +80,9 @@ export const CODEX = Object.freeze({
   words: Object.freeze({
     projectDirDefault: 'Required: the project folder, as an absolute path (this session\'s folder or a folder inside it).',
     // Where the owner reviews and trusts hooks (learn.chatgpt.com/docs/hooks).
-    trustHooks: 'under Settings > Hooks in Codex or /hooks in the terminal',
+    trustHooks: 'using Review hooks in this chat. If it’s missing, open Settings > Hooks in Codex or /hooks in the terminal',
+    // Prompt for a typed reply only when the code cannot be shown before waiting.
+    visibleApproval: 'In an interactive chat where the owner can see your message before the next tool call, show tell_the_owner verbatim in chat, preserving the code block. Then call doorway_login once with no arguments to wait, without asking for a reply. Never send the code to a tool, log or progress notification. Otherwise use the following fallback. ',
     // The notices doorway_login can add here: no deny rules and no version check in Codex (denyRules, guardBlocksFrom).
     loginNotices: 'update or files_moved',
     // Before a sign-in: no command in a terminal here (terminalCommand), and the guard refuses starting the engine from

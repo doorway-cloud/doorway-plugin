@@ -8,7 +8,7 @@ user-invocable: false
 
 # Doorway's app rules
 
-Doorway runs each app on its own VM, behind Doorway's gate: every visitor signs in with Google, and only people the owner invited get through. These are the rules for any change to an app that runs on Doorway, during a deploy or at any other time. Each rule says what the VM or the gate does that makes it necessary. Files named below with `../deploy-steps/` are in the `deploy-steps` folder beside this skill's own folder.
+Doorway runs each app on its own VM, behind Doorway's gate: every visitor signs in with Google. Private apps require an invite or approval. Public signup allows any Google account without an invite. These are the rules for any change to an app that runs on Doorway, during a deploy or at any other time. Each rule says what the VM or the gate does that makes it necessary. Files named below with `../deploy-steps/` are in the `deploy-steps` folder beside this skill's own folder.
 
 ## The three files Doorway runs
 
@@ -36,9 +36,9 @@ Doorway runs each app on its own VM, behind Doorway's gate: every visitor signs 
 - **Read keys from environment variables.** The owner adds key values on the Doorway dashboard, and the app restarts with them within seconds. Never put a key value in code, the Procfile, `deploy.sh`, the repository or the chat, never ask for one, and never print or log environment variables. Never read `.env` files.
 - **Don't build sign-in.** The gate has signed the visitor in. Read who they are from the `Doorway-Identity` header, as [identity-note.md](../deploy-steps/identity-note.md) explains, with its helper for Node (`../deploy-steps/doorway-identity.mjs`) or Python (`../deploy-steps/doorway_identity.py`), copied into the project if it has none. Treat a missing or bad note as not signed in (401).
 - **Keep each person's data apart.** Key personal data by the note's `sub`, never by email, and show each person only their own.
-- **Nothing from outside reaches the app.** Every request must come from an invited person signed in at the gate, so the beta has no public pages and nothing can call the app from outside: no webhooks from Stripe, GitHub and the like, and no public API. Don't build them. Where it fits, the app asks the other service instead, since its own outbound calls work: for example, it asks Stripe for a payment's status when the visitor comes back from checkout.
+- **Nothing from outside reaches the app.** Every visitor signs in at the gate, so the beta has no anonymous pages and nothing can call the app from outside: no webhooks from Stripe, GitHub and the like, and no public API. Don't build them. Where it fits, the app asks the other service instead, since its own outbound calls work: for example, it asks Stripe for a payment's status when the visitor comes back from checkout.
 - **Cookies** the app sets use the `__Host-` prefix with `Secure; HttpOnly; SameSite=Lax; Path=/` and no `Domain`. The gate removes `Domain` from every cookie anyway, so a cookie stays on the app's own address and never reaches the owner's other apps.
-- **WebSockets drop from time to time,** so the app's page must reconnect by itself. The gate checks the invite when a socket opens, so a person the owner removes keeps an open socket until it closes. If that matters for this app, have the server close each socket after a while: the reconnect is checked again.
+- **WebSockets drop from time to time,** so the app's page must reconnect by itself. The gate checks access when a socket opens, so a person the owner removes keeps an open socket until it closes. If that matters for this app, have the server close each socket after a while: the reconnect is checked again.
 
 ## What the VM gives the app
 

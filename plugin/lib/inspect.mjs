@@ -4,7 +4,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { IDENTITY_ISSUER, SUBDOMAIN_RE } from './constants.mjs';
+import { IDENTITY_ISSUER, SETTINGS, SUBDOMAIN_RE } from './constants.mjs';
 import { searchIssuerFiles } from './inspect-search.mjs';
 import { PLATFORM } from './platform/index.mjs';
 
@@ -14,7 +14,7 @@ const MAX_FILES = 300, MAX_BYTES = 256 * 1024;
 const HEAVY = ['next', 'nuxt', '@remix-run/node', 'puppeteer', 'playwright', '@tensorflow/tfjs-node', 'torch', 'tensorflow', 'transformers', 'scikit-learn'];
 const REFUSED = /^(PATH|HOME|USER|LOGNAME|SHELL|PWD|OLDPWD|IFS|ENV|BASH_ENV|PORT|TERM|LANG|CREDENTIALS_DIRECTORY|(LD|BASH|SYSTEMD|DOORWAY|LISTEN|NOTIFY)_.*)$/;
 
-// What the beta can't do (step 4, part 5): every request must come from an invited person signed in at the gate,
+// What the beta can't do (step 4, part 5): visitors still sign in at the gate when public signup is enabled,
 // so a call from another server (a webhook, a public API) or a visitor who isn't signed in (a public page) never
 // reaches the app. The signs are simple ones the owner can be told; a false alarm only adds a sentence, and
 // nothing here stops a deploy.
@@ -28,7 +28,7 @@ const MAX_SIGNS = 3;
 const LIMITS = {
   webhooks: ['receives webhooks', 'no webhook from Stripe, GitHub or another service reaches the app'],
   public_api: ['lets other websites call it', 'no other website or program can call it'],
-  public_pages: ['has pages meant for everyone', 'only invited people see its pages (search engines see none)'],
+  public_pages: ['has pages meant for everyone', 'only signed-in people see its pages (search engines see none)'],
 };
 
 // A route like '/api/webhooks/stripe' or Django's 'stripe/webhook/'. A full URL is an outbound call (a Slack or
@@ -61,8 +61,8 @@ export function betaLimits(signs) {
     needs,
     signs: seen.slice(0, 10),
     tell_the_owner: `This project looks like it ${joinAnd(needs.map(k => LIMITS[k][0]))} (${shown}). ` +
-      `In Doorway's beta every visitor signs in and must be invited, so ${joinAnd(needs.map(k => LIMITS[k][1]))}. ` +
-      'You can still deploy it: the rest works for the people you invite.',
+      `Doorway requires Google sign-in even for public signup, so ${joinAnd(needs.map(k => LIMITS[k][1]))}. ` +
+      'You can still deploy the rest of the app.',
   };
 }
 
@@ -116,13 +116,14 @@ export function appHostsIn(procfileText) {
 }
 export const procfileAppHosts = root => appHostsIn(read(path.join(root, 'Procfile')));
 
-// A Doorway sign-in host: this issuer's own, or one with the same first label on the same site (the last two
-// labels), as the other environment's issuer is. Doorway's other hosts, such as the dashboard's, have another first label.
+// Inspect helpers from the other environment and from before the domain change. Only a sign-in host on a
+// known site counts. This is solely for proposing edits. Verification still requires the one exact issuer.
 function signinHost(host, issuer) {
   const mine = hostOf(issuer);
   if (!host || !mine) return false;
   const site = mine.split('.').slice(-2).join('.');
-  return host === mine || (host.startsWith(`${mine.split('.')[0]}.`) && host.endsWith(`.${site}`));
+  const sites = issuer === IDENTITY_ISSUER ? [site, SETTINGS.other_issuer_site] : [site];
+  return host === mine || (host.startsWith(`${mine.split('.')[0]}.`) && sites.some(s => host.endsWith(`.${s}`)));
 }
 
 // The issuers a file names that aren't this one exactly: [{ value, quote, kind }], kind 'other' (another Doorway's

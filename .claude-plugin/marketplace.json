@@ -1,14 +1,14 @@
 {
   "name": "doorway",
-  "description": "Doorway's Claude Code plugin: deploy a project as a private app on its own VM, behind Doorway's sign-in gate.",
+  "description": "KottonCloud's Claude Code plugin: deploy a project as a private app on its own VM, behind KottonCloud's sign-in gate.",
   "owner": {
-    "name": "Doorway"
+    "name": "KottonCloud"
   },
   "plugins": [
     {
       "name": "doorway",
       "source": "./plugin",
-      "description": "Deploy this project to Doorway."
+      "description": "Deploy this project to KottonCloud."
     }
   ]
 }

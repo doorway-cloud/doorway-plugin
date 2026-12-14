@@ -1,7 +1,7 @@
 {
   "name": "doorway",
   "interface": {
-    "displayName": "Doorway"
+    "displayName": "KottonCloud"
   },
   "plugins": [
     {

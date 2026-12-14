@@ -7,14 +7,14 @@
 //
 // Settings (in the Procfile's web line):
 //   DOORWAY_APP_HOST  the app's host: its address without https://. Required on the VM.
-//   DOORWAY_ISSUER    defaults to https://signin.doorway.cloud
+//   DOORWAY_ISSUER    defaults to https://signin.kottoncloud.ai
 // With DOORWAY_APP_HOST unset (running on a laptop), every request is the one
 // local visitor, unless it carries a note, which then means the setting is missing.
 
 import crypto from 'node:crypto';
 
 const HOST = process.env.DOORWAY_APP_HOST || '';
-const ISSUER = process.env.DOORWAY_ISSUER || 'https://signin.doorway.cloud';
+const ISSUER = process.env.DOORWAY_ISSUER || 'https://signin.kottoncloud.ai';
 const JWKS_URL = process.env.DOORWAY_JWKS_URL || (HOST ? `https://${HOST}/__doorway/jwks.json` : '');
 const LOCAL = Object.freeze({ sub: 'local', email: 'you@localhost', local: true });
 const SKEW = 30;                       // seconds of clock difference allowed

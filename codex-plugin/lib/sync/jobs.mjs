@@ -1,7 +1,7 @@
 // cli-plugin/plugin/lib/sync/jobs.mjs
 // The copies this engine has started (design rule 15: start, then ask). One copy per app at a time; a finished
-// copy's result can be asked for again for 10 minutes, then it is forgotten. Nothing is kept on disk: after the
-// engine restarts, every job is unknown.
+// copy's result can be asked for again for 10 minutes, then it is forgotten. The full result lives only in memory. receipts.mjs
+// can recover the last local outcome of an upload, build or activation after an engine restart.
 
 import crypto from 'node:crypto';
 

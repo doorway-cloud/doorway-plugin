@@ -65,6 +65,7 @@ export const appUrl = subdomain => `https://${subdomain}.${APPS_DOMAIN}`;
 export const MARKETPLACE = SETTINGS.marketplace;             // the plugin installs as doorway@<MARKETPLACE>
 export const PLUGIN_NAME = SETTINGS.plugin_name;            // the plugin's name in plugin.json and the marketplace
 export const PLUGIN_ID = `${PLUGIN_NAME}@${MARKETPLACE}`;
+export const BRAND = SETTINGS.brand_name;
 export const DISPLAY_NAME = SETTINGS.display_name;              // plugin.json's displayName and the MCP server's title
 export const MCP_SERVER = SERVER_NAMES[HOST_ID](PLUGIN_NAME);   // the server's name in .mcp.json (Codex: mcp.json)
 // What the AI tool calls this server's tools, before the tool's own name (TOOL_PREFIXES above).

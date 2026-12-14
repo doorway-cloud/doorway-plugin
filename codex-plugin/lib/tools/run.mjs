@@ -19,6 +19,7 @@ import { endBy } from '../host/limit.mjs';
 import { PLATFORM } from '../platform/index.mjs';
 import { LOG_LINES, PATTERNS, STEPS, STEP_NAMES, VM_LOGS_DIR, outputBuffer, runStep, shownOutput, stepFor } from '../run/steps.mjs';
 import { hostEntry } from '../sshconfig.mjs';
+import { recoverJob, trackJob } from '../sync/receipts.mjs';
 import { jobRegistry } from '../sync/jobs.mjs';
 import { sweepPrivate } from '../sync/ssh-settings.mjs';
 import { TOOL_NAMES } from '../tool-names.mjs';
@@ -29,7 +30,7 @@ const RUN_WAIT = HOST.waits.run;
 const runWait = s => (Number.isFinite(s) && s >= 0 ? Math.min(RUN_WAIT.max, s) : RUN_WAIT.default);
 const ARGS = ['subdomain', 'app_id', 'step', 'lines', 'process', 'trash', 'file', 'job', 'wait_seconds'];
 
-export const UNKNOWN_JOB = 'Doorway knows nothing about that step. If the engine restarted since it began (the AI tool reloaded it), its connection to the server ended, so the step may have been cut off part way and its result is not known: run that step again with doorway_run.';
+export const UNKNOWN_JOB = 'Doorway could not confirm that step. Check the original app and release. Do not repeat a deploy or restart without verifying the result and getting approval.';
 
 export const RUN = { name: TOOL_NAMES[6], title: 'Run a deploy step on an app\'s VM',
   description: `Run one fixed step on a ready app's VM, with Doorway's own SSH settings: deploy (${STEPS.deploy.command()}), restart (${STEPS.restart.command()}), ` +
@@ -99,13 +100,19 @@ export function runTool(ctx) {
     sweepPrivate(p());
     if (args.job !== undefined) {
       const job = registry.get(args.job);
-      if (!job) throw new Error(UNKNOWN_JOB);
+      if (!job) {
+        const receipt = await recoverJob(ctx, args.job, false);
+        if (receipt) return receipt;
+        throw new Error(UNKNOWN_JOB);
+      }
       return answer(job, deadline, progress);
     }
     const step = stepFor(args);                                  // refused before anything is asked or started
     if (!programs?.ssh || !fs.existsSync(programs.ssh)) throw new Error(`Nothing was run: Doorway has no trusted ssh on this ${PLATFORM.label || 'computer'}.`);
     const listed = await findApp(api, { subdomain: args.subdomain, appId: args.app_id });
     const app = await api.app(listed.app_id);
+    if (app.app_id !== listed.app_id || app.subdomain !== listed.subdomain) throw new Error('The destination changed. Check the app again.');
+    const credential = await ctx.getCredential?.();
     const not = (message, extraFields = {}) => ({ ok: false, started: false, status: app.status, message, dashboard_url: dashboardFor(app.app_id), ...extraFields });
     if (app.status === 'failed' || app.status === 'deleting') return not(`The app is ${app.status}. Check the dashboard.`);
     const message = settled(app);
@@ -133,6 +140,7 @@ export function runTool(ctx) {
         if (step.step === 'deploy' && ok) built.add(app.app_id);
         return result;
       }).finally(() => { if (job.dir) dirs.delete(job.dir); }));
+    trackJob(ctx, job, credential, app, step.step);
     Object.assign(job, { step: step.step, afterBuild, out, shown: step.shown });
     return answer(job, deadline, progress);
   }

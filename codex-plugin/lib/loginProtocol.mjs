@@ -25,7 +25,7 @@
 
 import crypto from 'node:crypto';
 import http from 'node:http';
-import { API_BASE, CLI } from './constants.mjs';
+import { API_BASE, BRAND, CLI } from './constants.mjs';
 import { HOST } from './host/index.mjs';
 import { within } from './host/limit.mjs';
 import { NO_CONNECTION, noAnswer, withHint } from './network-words.mjs';
@@ -96,18 +96,20 @@ export async function listen(state, { timeoutMs = FLOW_SECONDS * 1000 } = {}) {
       'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'", 'Referrer-Policy': 'no-referrer' };
     if (!same(url.searchParams.get('state') || '', state)) {
       // Where the package gives the owner no command in a terminal, the page names none (HOST.terminalCommand).
-      res.writeHead(400, headers).end(PAGE('Doorway', HOST.terminalCommand ? `This sign-in link is not for this terminal. Start again with ${CLI} login.`
-        : 'This sign-in link is not the one this computer is waiting for. Ask your AI tool to sign in to Doorway again.'));
+      res.writeHead(400, headers).end(PAGE(BRAND, HOST.terminalCommand ? `This sign-in link is not for this terminal. Start again with ${CLI} login.`
+        : `This sign-in link is not the one this computer is waiting for. Ask your AI tool to sign in to ${BRAND} again.`));
       return;
     }
     done = true;
     const error = url.searchParams.get('error');
     const code = url.searchParams.get('code');
     if (error || !code) {
-      res.writeHead(200, headers).end(PAGE('Doorway', 'Sign-in was not approved. You can close this tab.'));
-      settle.reject(new Error(`the approval page returned ${String(error || 'no code').slice(0, 60)}`));
+      res.writeHead(200, headers).end(PAGE(BRAND, 'Sign-in was not approved. You can close this tab.'));
+      const failure = new Error(`the approval page returned ${String(error || 'no code').slice(0, 60)}`);
+      if (error === 'access_denied') failure.declined = true;
+      settle.reject(failure);
     } else {
-      res.writeHead(200, headers).end(PAGE('Doorway', `This laptop is approved. You can close this tab and go back to ${HOST.terminalCommand ? 'your terminal or ' : ''}${HOST.name}.`));
+      res.writeHead(200, headers).end(PAGE(BRAND, `This laptop is approved. You can close this tab and go back to ${HOST.terminalCommand ? 'your terminal or ' : ''}${HOST.name}.`));
       settle.resolve({ code });
     }
   });
