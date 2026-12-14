@@ -1,15 +1,15 @@
 <!-- cli-plugin/plugin/skills/deploy-steps/identity-note.md -->
 
-# Reading the visitor from Doorway's identity note
+# Reading the visitor from KottonCloud's identity note
 
-Doorway's gate signs visitors in before any request reaches the app, including when public signup is enabled. Private apps also require an invite or approval. The app never handles sign-in. Instead, every request carries a short-lived note from the gate:
+KottonCloud's gate signs visitors in before any request reaches the app, including when public signup is enabled. Private apps also require an invite or approval. The app never handles sign-in. Instead, every request carries a short-lived note from the gate:
 
 - Header `Doorway-Identity`: an ES256 JWT with a `kid` in its header.
 - Claims: `iss` = `https://signin.kottoncloud.ai`, `aud` = the app's host (its URL without `https://`), `sub` = the visitor's stable ID, `email`, `iat`, and `exp` (60 seconds after `iat`).
-- Public keys: `https://<app host>/__doorway/jwks.json`, which needs no sign-in. Keep the key set for at most 10 minutes, and fetch it again when a note names a `kid` it doesn't have (at most every 30 seconds). A key Doorway drops then stops working within 10 minutes.
+- Public keys: `https://<app host>/__doorway/jwks.json`, which needs no sign-in. Keep the key set for at most 10 minutes, and fetch it again when a note names a `kid` it doesn't have (at most every 30 seconds). A key KottonCloud drops then stops working within 10 minutes.
 - `doorway_status` returns these values as `identity_note` once the app is ready.
 
-The gate removes any `Doorway-Identity` header a visitor sends, so a valid note always comes from Doorway. Still check the signature, issuer, audience and expiry on every request, and treat a missing or bad note as "not signed in" (401). `/health` needs no note.
+The gate removes any `Doorway-Identity` header a visitor sends, so a valid note always comes from KottonCloud. Still check the signature, issuer, audience and expiry on every request, and treat a missing or bad note as "not signed in" (401). `/health` needs no note.
 
 ## Node.js
 

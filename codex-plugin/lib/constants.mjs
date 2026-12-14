@@ -61,7 +61,13 @@ export const IDENTITY_HEADER = 'Doorway-Identity';
 // Where this environment's apps live: https://<subdomain>.<APPS_DOMAIN>. doorway_inspect returns it, and the
 // address it suggests, so the plan names the real address instead of a placeholder.
 export const APPS_DOMAIN = SETTINGS.apps_domain;
-export const appUrl = subdomain => `https://${subdomain}.${APPS_DOMAIN}`;
+export const APPS_DOMAINS = Object.freeze([APPS_DOMAIN, ...SETTINGS.alternate_apps_domains]);
+// Only the build determines which domains can appear in a deployment plan or create request.
+export function appsDomain(value = APPS_DOMAIN) {
+  if (!APPS_DOMAINS.includes(value)) throw new Error(`apps_domain must be one of: ${APPS_DOMAINS.join(', ')}`);
+  return value;
+}
+export const appUrl = (subdomain, domain) => `https://${subdomain}.${appsDomain(domain)}`;
 export const MARKETPLACE = SETTINGS.marketplace;             // the plugin installs as doorway@<MARKETPLACE>
 export const PLUGIN_NAME = SETTINGS.plugin_name;            // the plugin's name in plugin.json and the marketplace
 export const PLUGIN_ID = `${PLUGIN_NAME}@${MARKETPLACE}`;

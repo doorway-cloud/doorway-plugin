@@ -3,7 +3,7 @@
 // commands for one sync. With no app given, list the owner's apps.
 
 import { findApp } from '../api.mjs';
-import { DISK_SIZES, IDENTITY_HEADER, IDENTITY_ISSUER, TRASH_KEPT, VM_DATA_DIR, VM_HEALTH, VM_RESTART, VM_SOURCE_DIR, alias, dashboardFor } from '../constants.mjs';
+import { BRAND, DISK_SIZES, IDENTITY_HEADER, IDENTITY_ISSUER, TRASH_KEPT, VM_DATA_DIR, VM_HEALTH, VM_RESTART, VM_SOURCE_DIR, alias, dashboardFor } from '../constants.mjs';
 import { updateNotice } from '../checks.mjs';
 import { HOST } from '../host/index.mjs';
 import { endBy, within } from '../host/limit.mjs';
@@ -44,13 +44,13 @@ export function settled(app) {
   }
   if (app.status === 'missing') {
     const disk = app.data_kept === true ? '. Its data is kept, and' : app.data_kept === false ? '. No data disk was found, and' : ', and';
-    return `This app's server is missing${disk} the Doorway team has been told. Nothing to do here.`;
+    return `This app's server is missing${disk} the ${BRAND} team has been told. Nothing to do here.`;
   }
   if (app.status === 'paused') {
-    return 'Doorway paused this app after a report about it, so nobody can open it. Only the Doorway team can lift the pause: the dashboard says how to reach them.';
+    return `${BRAND} paused this app after a report about it, so nobody can open it. Only the ${BRAND} team can lift the pause: the dashboard says how to reach them.`;
   }
   if (app.status === 'stopped') {
-    return app.stop_reason === 'traffic' ? 'Stopped because it sent 20 GB in a day; only the Doorway team can start it again.' : 'The app\'s server is stopped.';
+    return app.stop_reason === 'traffic' ? `Stopped because it sent 20 GB in a day; only the ${BRAND} team can start it again.` : 'The app\'s server is stopped.';
   }
   return null;
 }
@@ -66,8 +66,8 @@ function healthOf(app) {
   if (h.status !== 'down') return { health };
   const since = readableTime(h.since);
   return { health, down: {
-    tell_the_owner: `The app is down${since ? ` since ${since}` : ''}: its /health hasn't answered Doorway's checks ` +
-      `(${health.failures} failed in a row, once a minute). Doorway emailed the owner, and emails again when it's back.`,
+    tell_the_owner: `The app is down${since ? ` since ${since}` : ''}: its /health hasn't answered ${BRAND}'s checks ` +
+      `(${health.failures} failed in a row, once a minute). ${BRAND} emailed the owner, and emails again when it's back.`,
     next: 'Tell the owner tell_the_owner in one line. Read the end of the log (/srv/app/logs/web.log), fix the cause, ' +
       'then sync, deploy and restart again. The dashboard shows down until the next good check.' } };
 }
@@ -167,7 +167,7 @@ export function statusTool(ctx) {
           resynced = true;     // the VM may have missed a copy of the access list: ask for a fresh one, once
           await api.resync().catch(() => {});
         }
-        note = ssh === 'refused' ? 'The VM is up but did not accept this laptop\'s key yet. Doorway copied the access list to it again, and the VM reads it every minute.' : 'The VM is up but SSH did not answer yet.';
+        note = ssh === 'refused' ? `The VM is up but did not accept this laptop's key yet. ${BRAND} copied the access list to it again, and the VM reads it every minute.` : 'The VM is up but SSH did not answer yet.';
       }
       if (Date.now() + 10000 > deadline) return { ready: false, status: app.status, message: `${note} Call doorway_status again.`, url: app.url, dashboard_url: dashboardFor(app.app_id), ...sizeOf(app, table()), ...healthOf(app) };
       progress(`${app.status}: ${note}`);

@@ -3,7 +3,7 @@
 // address, what it costs a month and the owner's apps.
 
 import { ApiError } from '../api.mjs';
-import { APPS_DOMAIN, CLI, DASHBOARD_URL, SETTINGS, SUBDOMAIN_RE, appUrl } from '../constants.mjs';
+import { BRAND, APPS_DOMAINS, CLI, DASHBOARD_URL, SETTINGS, SUBDOMAIN_RE, appUrl, appsDomain } from '../constants.mjs';
 import { creationSnapshot } from '../creation.mjs';
 import { blocked, clearInspection, creationEligibility } from './eligibility.mjs';
 import { selectFolder } from './folders.mjs';
@@ -11,7 +11,7 @@ import { HOST } from '../host/index.mjs';
 import { inspectProject } from '../inspect.mjs';
 import { toolProjectFolderLater } from '../project.mjs';
 import { TOOL_NAMES } from '../tool-names.mjs';
-import { SIZE_CHANGES, SIZE_NAMES, costOf, recoveryOf, schema, visibility } from './shared.mjs';
+import { SIZE_CHANGES, SIZE_NAMES, costOf, domainInput, recoveryOf, schema, visibility } from './shared.mjs';
 
 // The description; its last sentence is the host's own when it has one (the desktop extension: it has no skill that
 // says when to call), and the frozen one everywhere else.
@@ -19,7 +19,7 @@ export const inspectDescription = (layer = HOST) => 'Follow folder.next first. R
 
 export const INSPECT = { name: TOOL_NAMES[1], title: 'Inspect this project',
   description: inspectDescription(HOST),
-  inputSchema: schema({ project_dir: { type: 'string', description: HOST.words.projectDirDefault } }),
+  inputSchema: schema({ project_dir: { type: 'string', description: HOST.words.projectDirDefault }, ...domainInput }),
   annotations: { readOnlyHint: true, openWorldHint: false } };
 
 // project_app: the app the Procfile names (procfile.app_host), looked up in ALL of the account's apps, not only the 20
@@ -35,21 +35,23 @@ export function projectApp(host, all, layer = HOST, account = null) {
   if (mine) return { url: mine.url, name: mine.name, subdomain: mine.subdomain, status: mine.status, ...visibility(mine), in_your_apps: true };
   // A historic address is only a hint. Require this account's canonical URL and the same single slug.
   const [slug, ...labels] = host.split('.');
-  if (SUBDOMAIN_RE.test(slug) && SETTINGS.app_host_aliases?.includes(labels.join('.'))) {
-    const current = all.find(a => a.subdomain === slug && a.url === appUrl(slug));
+  const previous = labels.join('.');
+  if (SUBDOMAIN_RE.test(slug) && (SETTINGS.app_host_aliases.includes(previous) ||
+      (APPS_DOMAINS.length > 1 && APPS_DOMAINS.includes(previous)))) {
+    // A slug is unique across all zones. Only the exact URL returned by this account is canonical.
+    const current = all.find(a => a.subdomain === slug && APPS_DOMAINS.some(domain => a.url === appUrl(slug, domain)));
     if (current) return {
-      url: current.url, name: current.name, subdomain: slug, status: current.status, ...visibility(current),
-      in_your_apps: true, previous_url: url,
-      next: `Explain that ${url} now points to ${current.url}. Include the Procfile host and any other_issuer edits in the redeploy question. ` +
-        `After approval, set DOORWAY_APP_HOST to ${slug}.${APPS_DOMAIN} before copying. Coordinate removal of any legacy identity setting with the operator.`,
+      url: current.url, name: current.name, subdomain: slug, status: current.status, ...visibility(current), in_your_apps: true, previous_url: url,
+      next: `Explain that the Procfile names ${url} and the account lists ${current.url}. Include the Procfile host and any other_issuer edits in the redeploy question. ` +
+        `After approval, set DOORWAY_APP_HOST to ${urlHost(current.url)} before copying. Coordinate removal of any legacy identity setting with the operator.`,
     };
   }
   // The dashboard's own words (backend pages: the section "Laptops", its button "Remove", which asks for a passkey).
-  const dash = `open the Doorway dashboard at ${DASHBOARD_URL} with the account this laptop uses now and, under Laptops, press Remove for this laptop (it asks for your passkey)`;
+  const dash = `open the ${BRAND} dashboard at ${DASHBOARD_URL} with the account this laptop uses now and, under Laptops, press Remove for this laptop (it asks for your passkey)`;
   const how = layer.terminalCommand ? `run ${CLI} logout in a terminal, or ${dash}` : dash;
   const which = typeof account === 'string' && account ? ` (${account})` : '';
   return { url, in_your_apps: false,
-    tell_the_owner: `This project's Procfile names the app at ${url}, but that app is not in the Doorway account this laptop is signed in to${which}. It may belong to another Doorway account, it may have been deleted, or the project may have come with this address from somewhere else, such as a template. To use another account, ${how}. Then ask me to sign in again. On the approval page, choose "Not you? Sign out" and approve with the account that owns the app.`,
+    tell_the_owner: `This project's Procfile names the app at ${url}, but that app is not in the ${BRAND} account this laptop is signed in to${which}. It may belong to another ${BRAND} account, it may have been deleted, or the project may have come with this address from somewhere else, such as a template. To use another account, ${how}. Then ask me to sign in again. On the approval page, choose "Not you? Sign out" and approve with the account that owns the app.`,
     next: ELSEWHERE_NEXT };
 }
 
@@ -57,8 +59,9 @@ export function projectApp(host, all, layer = HOST, account = null) {
 export function inspectTool(ctx) {
   const { api, getCredential, prices } = ctx;
 
-  return async function doorway_inspect({ project_dir } = {}) {
+  return async function doorway_inspect({ project_dir, apps_domain } = {}) {
     const inspection = clearInspection(ctx);
+    const domain = appsDomain(apps_domain);
     const root = await toolProjectFolderLater(ctx, project_dir);   // refused before anything is read (project.mjs)
     const folder = selectFolder(root);
     let me = null, signedIn = false, all = null;
@@ -77,21 +80,22 @@ export function inspectTool(ctx) {
       }
     }
     const account = creationEligibility(me);
-    if (signedIn === false) account.creation = blocked('signed_out', 'Sign in to Doorway first.', 'Call doorway_login.');
-    if (signedIn && !all) account.creation = blocked('apps_unavailable', 'Doorway couldn’t load your apps. Try again.',
+    if (signedIn === false) account.creation = blocked('signed_out', `Sign in to ${BRAND} first.`, 'Call doorway_login.');
+    if (signedIn && !all) account.creation = blocked('apps_unavailable', `${BRAND} couldn’t load your apps. Try again.`,
       'Retry doorway_inspect before any plan. Do not repeat sign-in.');
     const apps = all?.slice(0, 20).map(a => ({ app_id: a.app_id, name: a.name, subdomain: a.subdomain, status: a.status, url: a.url, ...visibility(a) })) ?? null;
-    const common = { apps_domain: APPS_DOMAIN, signed_in: signedIn, your_apps: apps, ...recoveryOf(me) };
+    const common = { apps_domain: domain, ...(APPS_DOMAINS.length > 1 ? { apps_domains: APPS_DOMAINS } : {}),
+      signed_in: signedIn, your_apps: apps, ...recoveryOf(me) };
     if (folder) return { ...common, project_dir: root, folder, next: folder.next, waitlisted: account.waitlisted,
       creation: blocked('project_required', folder.tell_the_owner || 'Choose the existing app folder.', folder.next) };
     const email = me?.email;
     let snapshot;
     if (account.creation.allowed) {
       try { snapshot = creationSnapshot(root); }
-      catch { account.creation = blocked('project_unverified', 'Doorway couldn’t verify this folder. Check the project and try again.'); }
+      catch { account.creation = blocked('project_unverified', `${BRAND} couldn’t verify this folder. Check the project and try again.`); }
     }
     const result = inspectProject(root, { email });
-    result.suggestion.url = appUrl(result.suggestion.subdomain);      // the address the plan names
+    result.suggestion.url = appUrl(result.suggestion.subdomain, domain);      // the address the plan names
     const sizes = account.creation.allowed ? await prices({ refresh: true }) : null;
     const { size, disk_gb } = result.suggestion;
     const cost = costOf(sizes, size, disk_gb);
@@ -99,6 +103,7 @@ export function inspectTool(ctx) {
     if (cost) {
       ctx.inspectedSnapshot = snapshot;
       ctx.inspectedOwner = me.user_id;
+      ctx.inspectedDomain = domain;
       ctx.inspectedProject = root;
       ctx.quotedPrices = sizes;
       const memory = sizes.sizes.find(s => s.size === size).memory_gib;
@@ -111,7 +116,7 @@ export function inspectTool(ctx) {
         note: 'A month in all is the size\'s price, the disk\'s and the fixed part. ' + SIZE_CHANGES };
     }
     if (account.creation.allowed && !result.suggestion.server_summary) {
-      account.creation = blocked('pricing_unavailable', 'Doorway couldn’t verify the current price. Try again.', 'Retry doorway_inspect before approval.');
+      account.creation = blocked('pricing_unavailable', `${BRAND} couldn’t verify the current price. Try again.`, 'Retry doorway_inspect before approval.');
     }
     if (!account.creation.allowed && signedIn !== false) delete result.suggestion;
     const project = result.procfile.app_host && projectApp(result.procfile.app_host, all, ctx.host || HOST, email);

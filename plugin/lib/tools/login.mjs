@@ -69,7 +69,7 @@ export function clientNotice(c = client, from = HOST.guardBlocksFrom) {
   if (!from || !c || c.name !== from.client) return {};
   const have = versionOf(c.version), need = versionOf(from.version);
   if (!have || !need || !older(have, need)) return {};
-  return { claude_code: { tell_the_owner: `This ${HOST.name} (${have.join('.')}) is older than ${from.version}. Update ${HOST.name} and start a new session so actions stop if Doorway's safety check fails.` } };
+  return { claude_code: { tell_the_owner: `This ${HOST.name} (${have.join('.')}) is older than ${from.version}. Update ${HOST.name} and start a new session so actions stop if ${BRAND}'s safety check fails.` } };
 }
 
 // The browser determines whether this account needs Google sign-in or passkey setup.
@@ -133,7 +133,7 @@ export function loginTool(ctx) {
   function accountUnknown() {
     clearInspection(ctx);
     return { status: 'account_unknown', ...creationEligibility(null),
-      tell_the_owner: 'Doorway couldn’t verify this account. Try again.',
+      tell_the_owner: `${BRAND} couldn’t verify this account. Try again.`,
       next: 'Stop before planning or editing. Retry doorway_login to check the saved sign-in. Do not reinstall or sign out.' };
   }
   function declined() {

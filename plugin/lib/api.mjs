@@ -2,7 +2,7 @@
 // A small client for the creator API at API_BASE. Errors carry the
 // HTTP status and the API's error code, never the credential.
 
-import { API_BASE, CLI } from './constants.mjs';
+import { BRAND, API_BASE, CLI, appsDomain } from './constants.mjs';
 import { HOST } from './host/index.mjs';
 import { outOfTime, timeLeft, within } from './host/limit.mjs';
 import { errorOf } from './loginProtocol.mjs';
@@ -84,9 +84,10 @@ export function client({ base = API_BASE, getCredential, fetchImpl = fetch, host
   }
   // Creating an app can take close to API Gateway's 30 seconds. The backend resumes an earlier try at the
   // same app, so after a timeout, a lost connection or a 5xx the same request is sent once more.
-  async function createApp({ name, subdomain, size, disk_gb }, creation) {
+  async function createApp({ name, subdomain, size, disk_gb, apps_domain }, creation) {
+    const domain = apps_domain === undefined ? {} : { apps_domain: appsDomain(apps_domain) };
     // Older servers reject any explicit visibility. They must not silently ignore a creation ID.
-    const send = () => call('POST', '/v1/apps', { name, subdomain, size, ...(disk_gb === undefined ? {} : { disk_gb }),
+    const send = () => call('POST', '/v1/apps', { name, subdomain, size, ...domain, ...(disk_gb === undefined ? {} : { disk_gb }),
       ...(creation ? { visibility: 'private' } : {}) },
       { timeoutMs: 35000, creation });
     try {
@@ -125,6 +126,6 @@ export async function findApp(api, { subdomain, appId }) {
   const { apps = [] } = await api.apps();
   const app = (appId || subdomain) && apps.find(a => (appId === undefined || a.app_id === appId)
     && (subdomain === undefined || a.subdomain === subdomain));
-  if (!app) throw new ApiError(404, 'not_found', `No app ${subdomain || appId} in your account. If the name is right, the app may be in another Doorway account: tell the owner, and don't use a different app in its place.`);
+  if (!app) throw new ApiError(404, 'not_found', `No app ${subdomain || appId} in your account. If the name is right, the app may be in another ${BRAND} account: tell the owner, and don't use a different app in its place.`);
   return app;
 }

@@ -4,7 +4,7 @@
 // while someone has asked to recover the account with a new passkey, and leaves it out
 // when there is none. Every CLI command and MCP tool result shows the one line below.
 
-import { CLI } from './constants.mjs';
+import { BRAND, CLI } from './constants.mjs';
 import { HOST } from './host/index.mjs';
 
 const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:\d{2})$/;
@@ -23,11 +23,11 @@ export function readableTime(iso) {
 // host is the AI tool's layer; only one that gives the owner the command in a terminal names it.
 export function recoveryLine(me, host = HOST) {
   const r = me?.recovery;
-  if (r?.state === 'held') return 'A recovery of this Doorway account is on hold by the Doorway team.';
+  if (r?.state === 'held') return `A recovery of this ${BRAND} account is on hold by the ${BRAND} team.`;
   if (r?.state !== 'pending') return null;
   // Nothing runs by itself when the wait ends: a Doorway admin checks the request, then starts it (option C).
   const when = readableTime(r.runs_after);
-  return 'Someone asked to recover this Doorway account with a new passkey. If that wasn\'t you, cancel it now: ' +
+  return `Someone asked to recover this ${BRAND} account with a new passkey. If that wasn't you, cancel it now: ` +
     (host.terminalCommand ? `run ${CLI} recovery cancel, or use your old passkey on the dashboard. ` : 'use your old passkey on the dashboard. ') +
-    (when ? `It can go ahead after ${when}, once the Doorway team has checked it.` : 'It can go ahead only once the Doorway team has checked it.');
+    (when ? `It can go ahead after ${when}, once the ${BRAND} team has checked it.` : `It can go ahead only once the ${BRAND} team has checked it.`);
 }

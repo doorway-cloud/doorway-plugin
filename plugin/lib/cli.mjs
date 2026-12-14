@@ -192,7 +192,7 @@ async function cmdSshConfig(subdomain, out, deps) {
 // (step 4, part 4f), so the owner can stop one they didn't ask for without their passkey.
 async function cmdRecovery(args, out, deps) {
   if (args[0] !== 'cancel' || args.length > 1) { out(`usage: ${CLI} recovery cancel`); return 2; }
-  const signIn = `This laptop isn't signed in to Doorway, or its approval has ended. Run ${CLI} login, then ${CLI} recovery cancel again. ` +
+  const signIn = `This laptop isn't signed in to ${BRAND}, or its approval has ended. Run ${CLI} login, then ${CLI} recovery cancel again. ` +
     `Or cancel it with your old passkey on the dashboard: ${dashboardFor()}`;
   try {
     await (await signedInClient(deps)).cancelRecovery();

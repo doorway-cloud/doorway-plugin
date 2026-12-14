@@ -3,7 +3,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { API_BASE, HOST_ID, appUrl, DISK_SIZES } from './constants.mjs';
+import { BRAND, API_BASE, HOST_ID, appUrl, DISK_SIZES } from './constants.mjs';
 import { ApiError } from './api.mjs';
 import { toolProjectFolder } from './project.mjs';
 import { walkProject } from './sync/walk.mjs';
@@ -12,7 +12,7 @@ const hash = data => crypto.createHash('sha256').update(JSON.stringify(data)).di
 const idPattern = /^dc1-([0-9]{10})-[a-f0-9]{32}$/;
 export class CreationError extends Error {}
 const conflict = () => new CreationError('The creation result does not match this plan. Check the original app and confirm a new plan before continuing.');
-const unsafe = () => new CreationError('Doorway could not verify its private creation record. Check your apps on the dashboard before continuing.');
+const unsafe = () => new CreationError(`${BRAND} could not verify its private creation record. Check your apps on the dashboard before continuing.`);
 
 // Reuse the upload exclusions and traversal limits. No source files are opened.
 // Include folder identity so a replacement directory with the same path cannot resume.
@@ -29,7 +29,7 @@ export function creationSnapshot(root) {
     }
     return digest.digest('hex');
   } catch {
-    throw new CreationError('Doorway could not verify the project folder. Inspect it again before creating an app.');
+    throw new CreationError(`${BRAND} could not verify the project folder. Inspect it again before creating an app.`);
   }
 }
 
@@ -120,7 +120,7 @@ export function creationRecords(ctx) {
 // A match on a name, address or size alone cannot recover an existing app.
 export function matchesCreation(app, plan, key) {
   return app?.create_request_id === key && /^app_[0-9a-f]{20}$/.test(app.app_id)
-    && app.subdomain === plan.subdomain && app.url === appUrl(plan.subdomain)
+    && app.subdomain === plan.subdomain && app.url === appUrl(plan.subdomain, plan.apps_domain)
     && app.name === plan.name && app.visibility === 'private' && app.size === plan.size
     && DISK_SIZES.includes(app.disk_gb) && (app.disk_gb_target ?? app.disk_gb) === plan.disk_gb
     && app.disk_gb <= plan.disk_gb && !app.resize;

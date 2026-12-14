@@ -1,13 +1,16 @@
 {
   "environment": "production",
-  "version": "0.12.4",
+  "version": "0.12.5",
   "api_base": "https://app.kottoncloud.ai",
   "identity_issuer": "https://signin.kottoncloud.ai",
   "apps_domain": "mykotton.live",
-  "app_host_aliases": [
-    "doorway.live",
+  "alternate_apps_domains": [
     "mykotton.com",
     "mykotton.info"
+  ],
+  "address_instructions": "Use the default unless the owner requested another supported domain. In that case, pass that `apps_domain` to `doorway_inspect` and `doorway_create_app` and show the exact chosen URL for approval. Subdomains are unique across domains. For existing apps always use the account’s returned URL",
+  "app_host_aliases": [
+    "doorway.live"
   ],
   "other_issuer_site": "doorway.cloud",
   "brand_name": "KottonCloud",

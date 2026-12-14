@@ -4,7 +4,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { IDENTITY_ISSUER, SETTINGS, SUBDOMAIN_RE } from './constants.mjs';
+import { BRAND, IDENTITY_ISSUER, SETTINGS, SUBDOMAIN_RE } from './constants.mjs';
 import { searchIssuerFiles } from './inspect-search.mjs';
 import { PLATFORM } from './platform/index.mjs';
 
@@ -61,7 +61,7 @@ export function betaLimits(signs) {
     needs,
     signs: seen.slice(0, 10),
     tell_the_owner: `This project looks like it ${joinAnd(needs.map(k => LIMITS[k][0]))} (${shown}). ` +
-      `Doorway requires Google sign-in even for public signup, so ${joinAnd(needs.map(k => LIMITS[k][1]))}. ` +
+      `${BRAND} requires Google sign-in even for public signup, so ${joinAnd(needs.map(k => LIMITS[k][1]))}. ` +
       'You can still deploy the rest of the app.',
   };
 }
@@ -189,9 +189,9 @@ export function otherIssuer(found, issuer = IDENTITY_ISSUER) {
   };
   const parts = [];
   const other = of('other'), spelled = of('spelled'), foreign = of('foreign');
-  if (other.files.length) parts.push(`${joinAnd(other.files)} named another Doorway's sign-in (${joinAnd(other.values)}) as the issuer of identity notes`);
-  if (spelled.files.length) parts.push(`${joinAnd(spelled.files)} wrote this Doorway's sign-in as ${joinAnd(spelled.values)}, which no identity note matches`);
-  if (foreign.files.length) parts.push(`${joinAnd(foreign.files)} set DOORWAY_ISSUER to ${joinAnd(foreign.values)}, which isn't a Doorway sign-in`);
+  if (other.files.length) parts.push(`${joinAnd(other.files)} named another ${BRAND}'s sign-in (${joinAnd(other.values)}) as the issuer of identity notes`);
+  if (spelled.files.length) parts.push(`${joinAnd(spelled.files)} wrote this ${BRAND}'s sign-in as ${joinAnd(spelled.values)}, which no identity note matches`);
+  if (foreign.files.length) parts.push(`${joinAnd(foreign.files)} set DOORWAY_ISSUER to ${joinAnd(foreign.values)}, which isn't a ${BRAND} sign-in`);
   const numbered = n => (n.length === 1 ? `line ${n[0]}` : `lines ${joinAnd(n.map(String))}`);
   const step = e => (e.by_hand ? `In the Procfile, wherever a line sets DOORWAY_ISSUER to an http(s) address other than ${issuer} ` +
       `(${numbered(e.lines)} when inspected), set it to DOORWAY_ISSUER=${issuer}, keeping its quotes and everything else on the line, ` +
@@ -205,7 +205,7 @@ export function otherIssuer(found, issuer = IDENTITY_ISSUER) {
     files: found.map(f => ({ file: f.file, issuers: [...new Set(f.issuers.map(i => i.value))] })),
     edits,
     fix: `${edits.map(step).join(' ')} Change nothing else.`,
-    tell_the_owner: `In this project, ${parts.join(', and ')}. This deploy sets the issuer to this Doorway's sign-in, ${issuer}.`,
+    tell_the_owner: `In this project, ${parts.join(', and ')}. This deploy sets the issuer to this ${BRAND}'s sign-in, ${issuer}.`,
   };
 }
 
@@ -276,7 +276,7 @@ function helperFiles(dir, read = new Set(), maxEntries = MAX_NAME_ENTRIES) {
 export const SEARCH_REST = "find . \\( -name node_modules -o -name venv -o -name __pycache__ -o -name dist -o -name build -o -name '.?*' \\) -prune " +
   "-o -type f \\( -name '*.js' -o -name '*.mjs' -o -name '*.cjs' -o -name '*.ts' -o -name '*.tsx' -o -name '*.jsx' -o -name '*.py' \\) " +
   '-exec grep -lI -e DOORWAY_ISSUER -e doorway-identity -e doorway_identity {} +';
-const SEARCH_RULE = 'If a file it lists names a Doorway sign-in other than this_issuer as the issuer, treat that as other_issuer: ' +
+const SEARCH_RULE = `If a file it lists names a ${BRAND} sign-in other than this_issuer as the issuer, treat that as other_issuer: ` +
   "name the change in the plan (or in the redeploy question), and only after the owner's yes change only that quoted issuer to this_issuer.";
 const SEARCH_LEAD = 'doorway_inspect may not have read every source file, so it may have missed an identity helper or code that names an issuer. ';
 
@@ -285,7 +285,7 @@ const SEARCH_LEAD = 'doorway_inspect may not have read every source file, so it 
 function searchIncomplete(issuer, search = null) {
   if (!search) return { this_issuer: issuer, next: `${SEARCH_LEAD}Search the rest with: ${SEARCH_REST} ${SEARCH_RULE}` };
   return { this_issuer: issuer, searched_by_doorway: true, files: search.files, more: search.more, ...(search.complete ? {} : { search_stopped: true }),
-    next: `${SEARCH_LEAD}Doorway searched the rest itself: files lists the source files that name DOORWAY_ISSUER, doorway-identity or doorway_identity ` +
+    next: `${SEARCH_LEAD}${BRAND} searched the rest itself: files lists the source files that name DOORWAY_ISSUER, doorway-identity or doorway_identity ` +
       '(paths only, never a line; more counts those not listed). Read those files before the plan. ' +
       `${search.complete ? '' : 'The search stopped before it saw every file, so the list may be missing some. '}${SEARCH_RULE}` };
 }
@@ -320,7 +320,7 @@ export function envKeyNames(dir) {
       if (/^["'`]/.test(rest) && closeOf(rest.slice(1), rest[0]) < 0) open = rest[0];
       if (m[1].length > MAX_NAME || keys.some(k => k.name === m[1])) continue;
       const usable = /^[A-Z][A-Z0-9_]{0,63}$/.test(m[1]) && !REFUSED.test(m[1]);
-      keys.push({ name: m[1], file, usable, ...(usable ? {} : { note: 'Doorway can not deliver a key with this name; rename it' }) });
+      keys.push({ name: m[1], file, usable, ...(usable ? {} : { note: `${BRAND} can not deliver a key with this name; rename it` }) });
     }
   }
   return { envFiles: files, keys };

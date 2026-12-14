@@ -6,4 +6,4 @@ disable-model-invocation: true
 
 <!-- cli-plugin/plugin/commands/deploy.md -->
 
-Deploy this project with Doorway by loading the doorway:deploy-steps skill and following its procedure exactly, from step 1 (doorway_login). Use the Doorway tools; never read .env files, print environment variables or ask for key values. Until the owner's explicit yes, create nothing, and make or change no file or folder, in the project or anywhere else. App name, if given: $ARGUMENTS
+Deploy this project with KottonCloud by loading the doorway:deploy-steps skill and following its procedure exactly, from step 1 (doorway_login). Use the KottonCloud tools; never read .env files, print environment variables or ask for key values. Until the owner's explicit yes, create nothing, and make or change no file or folder, in the project or anywhere else. App name, if given: $ARGUMENTS

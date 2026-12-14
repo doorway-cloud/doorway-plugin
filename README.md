@@ -24,6 +24,12 @@ You’ll need Git, Node.js 22 or later even for Python apps, and either Claude C
 2. On **app.kottoncloud.ai**, match the Mac name and fingerprint to your chat. If they differ, stop. Paste the code with ⌘V if the plugin copied it, or enter the code from your chat. Approve within 10 minutes. Never share your code or approval link.
 3. Return to the chat. If it’s waiting for a reply, say `approved` after the browser confirms approval.
 
+## Choose an app address
+
+With plugin 0.12.5 or later, ask for one address when you create an app. For example, “Deploy this app with KottonCloud at my-planner.mykotton.info.” You can choose `mykotton.live` (the default), `mykotton.com` or `mykotton.info`. Check the full address in the plan before approving.
+
+An app name is reserved across all three domains. Only the address you choose serves the app. Existing apps keep their current addresses.
+
 ## Review the plan
 
 Check the app, folder, address, access, server size, memory, storage, cost and proposed changes. Save a copy of your work before approving. Claude Code may propose settings to protect passwords and keys across projects. Your coding tool may also ask before creating an app, editing files or uploading code.
