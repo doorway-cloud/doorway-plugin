@@ -1,6 +1,6 @@
 {
   "mcpServers": {
-    "doorway": {
+    "kottoncloud": {
       "command": "node",
       "args": [
         "./bin/doorway",

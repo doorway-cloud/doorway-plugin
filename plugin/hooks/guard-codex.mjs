@@ -10,7 +10,7 @@
 // MAX_INPUT of it.
 
 const FALLBACK = JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny',
-  permissionDecisionReason: 'The Doorway guard could not check this call, so it is refused.' } });
+  permissionDecisionReason: 'The safety check failed, so this action was blocked.' } });
 const LIMIT = 8 * 1024 * 1024;      // adapters/codex.mjs MAX_INPUT, here too in case that file can't be loaded
 // Codex stops the hook after its 10-second timeout and then lets the call through: answer well before that if the
 // input never ends.

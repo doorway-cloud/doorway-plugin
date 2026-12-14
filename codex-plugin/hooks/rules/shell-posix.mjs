@@ -513,15 +513,16 @@ export function engineRunsAt(v, at, lastMcp = v.lastIndexOf('mcp'), seen = null)
 }
 const engineRuns = v => engineRunsAt(v, 0);
 
+// The pre-rename plugin cache uses the terminal command as its name and may still be installed.
+const CACHE_NAMES = [...new Set([PLUGIN_NAME.toLowerCase(), TERMINAL_COMMAND.toLowerCase()])];
 // Code run with node, bun or deno that loads this build's own lib/ folder (its sign-in and API code).
 function loadsOwnLib(command) {
   const text = command.replace(/\\/g, '/').toLowerCase();
   if (!/\b(node|nodejs|bun|deno|npx|tsx)\b/.test(text)) return false;
   if (OWN_LIB.some(p => text.includes(p)) || /\$\{?claude_plugin_root\}?\/lib\//.test(text)) return true;
-  const name = PLUGIN_NAME.toLowerCase();
   return text.split(/[\s'"`]+/).some(t => {
     const lib = t.lastIndexOf('/lib/'), plugins = t.indexOf('/plugins/');
-    return lib > 0 && plugins >= 0 && t.indexOf(name, plugins) > plugins && t.indexOf(name, plugins) < lib;
+    return plugins >= 0 && lib > plugins && CACHE_NAMES.some(name => t.slice(plugins, lib).includes(name));
   });
 }
 

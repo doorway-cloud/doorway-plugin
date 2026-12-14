@@ -36,10 +36,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
-import { paths } from '../lib/constants.mjs';
+import { BRAND, paths } from '../lib/constants.mjs';
 import { claim, claimed, notePrompt, promptAt, readWait, waitFile } from '../lib/signin-wait.mjs';
 
-export const REASON = 'The owner approved the Doorway sign-in in the browser. Call doorway_login again now and carry on with the deploy steps.';
+export const REASON = `The owner approved the ${BRAND} sign-in in the browser. Call doorway_login again now and carry on with the deploy steps.`;
 export const WAKE_EXIT = 2;                       // asyncRewake: exit code 2 wakes the session with stderr
 export const TIMEOUT_S = 900;                     // hooks.json's Stop timeout for this hook (a test keeps the two the same)
 export const BUDGET_MS = (TIMEOUT_S - 30) * 1000;  // stop waiting 30 seconds before Claude Code would stop the hook

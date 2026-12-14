@@ -1,6 +1,6 @@
 ---
 name: deploy-steps
-description: Deploy this project to KottonCloud as a private app on its own VM behind KottonCloud's sign-in gate. Use when the user asks to deploy, host, publish or share this app with KottonCloud, or runs /doorway:deploy.
+description: Deploy this project to KottonCloud as a private app on its own VM behind KottonCloud's sign-in gate. Use when the user asks to deploy, host, publish or share this app with KottonCloud, or runs /kottoncloud:deploy.
 user-invocable: false
 ---
 
@@ -8,11 +8,11 @@ user-invocable: false
 
 # Deploy with KottonCloud
 
-The owner starts this with `/doorway:deploy`, or by asking to deploy with KottonCloud.
+The owner starts this with `/kottoncloud:deploy`, or by asking to deploy with KottonCloud.
 
 KottonCloud runs this app on its own VM. Visitors reach it at its own address on this KottonCloud's apps domain (`doorway_inspect` returns the domain as `apps_domain` and the suggested address as `suggestion.url`), through KottonCloud's gate, which requires Google sign-in. Private apps require an invite or approval. Anyone else who signs in can ask the owner for access. Public signup lets anyone with a Google account sign in without an invite. You deploy over SSH as the user `dev`, with KottonCloud's own SSH settings.
 
-What the app must do to run on KottonCloud is in KottonCloud's app rules, this plugin's `app-rules` skill: the `Procfile`, `deploy.sh` and `/health`, the port, the data folder, keys, sign-in, per-person data, cookies, WebSockets and what the VM allows. Load that skill with the Skill tool (`doorway:app-rules`) and read it in full before the plan (step 3), or before the redeploy question (step 2): the plan, or the redeploy question, names every change the app needs to follow it, worked out by reading, and step 6 makes them after the owner's yes.
+What the app must do to run on KottonCloud is in KottonCloud's app rules, this plugin's `app-rules` skill: the `Procfile`, `deploy.sh` and `/health`, the port, the data folder, keys, sign-in, per-person data, cookies, WebSockets and what the VM allows. Load that skill with the Skill tool (`kottoncloud:app-rules`) and read it in full before the plan (step 3), or before the redeploy question (step 2): the plan, or the redeploy question, names every change the app needs to follow it, worked out by reading, and step 6 makes them after the owner's yes.
 
 ## Rules for the whole task
 

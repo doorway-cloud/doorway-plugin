@@ -38,7 +38,13 @@ export function inPluginCache(bin, { marketplace = MARKETPLACE, plugin = PLUGIN_
 export function ourLink(file, { marketplace = MARKETPLACE, plugin = PLUGIN_NAME, command = TERMINAL_COMMAND, env = ENV } = {}) {
   let target;
   try { if (!fs.lstatSync(file).isSymbolicLink()) return false; target = fs.readlinkSync(file); } catch { return false; }
-  if (!inPluginCache(target, { marketplace, plugin, command })) return false;
+  // A Claude marketplace rename can leave an existing CLI link pointing to
+  // the old cache. Recognize it only for repair, never as a new setup source.
+  const legacy = env === 'production' && marketplace === 'doorway' && plugin === 'kottoncloud' &&
+    command === 'doorway' && HOST.id === 'claude-code' &&
+    inPluginCache(target, { marketplace, plugin: 'doorway', command }) &&
+    /^cache\/doorway\/doorway\/[^/]+\/bin\/doorway$/.test(target.split(path.sep).slice(-6).join('/'));
+  if (!legacy && !inPluginCache(target, { marketplace, plugin, command })) return false;
   const root = path.dirname(path.dirname(target));
   try {
     return JSON.parse(fs.readFileSync(path.join(root, 'lib', 'environment.json'), 'utf8')).environment === env;

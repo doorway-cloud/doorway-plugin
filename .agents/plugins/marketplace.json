@@ -5,7 +5,7 @@
   },
   "plugins": [
     {
-      "name": "doorway",
+      "name": "kottoncloud",
       "source": {
         "source": "local",
         "path": "./codex-plugin"

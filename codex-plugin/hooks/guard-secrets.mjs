@@ -13,7 +13,7 @@
 // Nothing gets past it by failing: input it can't read exits 2 (Claude Code then blocks the call), and any
 // other error is a deny with a reason, never an allow.
 
-import { FIRST_LOOK } from '../lib/constants.mjs';
+import { BRAND, FIRST_LOOK } from '../lib/constants.mjs';
 import { ERROR_REASON, NOTE, answer, hookOutput } from './guard-rules.mjs';
 
 let raw = '';
@@ -22,7 +22,7 @@ let input;
 try {
   input = JSON.parse(raw);
 } catch {
-  process.stderr.write('Doorway guard: could not read the hook input\n');
+  process.stderr.write(`${BRAND} could not read the safety check request.\n`);
   process.exit(2);                         // fail closed: exit 2 blocks the tool call
 }
 let out;

@@ -16,7 +16,7 @@
 // - No plugin commands are documented, so there is no deploy command.
 
 import path from 'node:path';
-import { DEPLOY_SKILL, MARKETPLACE, PLUGIN_NAME, TERMINAL_COMMAND } from '../constants.mjs';
+import { DISPLAY_NAME, DEPLOY_SKILL, MARKETPLACE, PLUGIN_NAME, TERMINAL_COMMAND } from '../constants.mjs';
 
 // The update line's words, when the backend's oldest supported version (min) is newer than this plugin's (version).
 // codex plugin marketplace upgrade <marketplace-name> (developers.openai.com/plugins/build/plugins).
@@ -80,7 +80,7 @@ export const CODEX = Object.freeze({
   words: Object.freeze({
     projectDirDefault: 'Required: the project folder, as an absolute path (this session\'s folder or a folder inside it).',
     // Where the owner reviews and trusts hooks (learn.chatgpt.com/docs/hooks).
-    trustHooks: 'using Review hooks in this chat. If it’s missing, open Settings > Hooks in Codex or /hooks in the terminal',
+    trustHooks: `Select Review hooks beside the message box (or /hooks in the terminal). Review ${DISPLAY_NAME} and choose Trust if you agree.`,
     // Prompt for a typed reply only when the code cannot be shown before waiting.
     visibleApproval: 'In an interactive chat where the owner can see your message before the next tool call, show tell_the_owner verbatim in chat, preserving the code block. Then call doorway_login once with no arguments to wait, without asking for a reply. Never send the code to a tool, log or progress notification. Otherwise use the following fallback. ',
     // The notices doorway_login can add here: no deny rules and no version check in Codex (denyRules, guardBlocksFrom).

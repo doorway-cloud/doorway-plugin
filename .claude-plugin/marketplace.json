@@ -6,9 +6,12 @@
   },
   "plugins": [
     {
-      "name": "doorway",
+      "name": "kottoncloud",
       "source": "./plugin",
       "description": "Deploy this project to KottonCloud."
     }
-  ]
+  ],
+  "renames": {
+    "doorway": "kottoncloud"
+  }
 }

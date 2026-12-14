@@ -4,6 +4,7 @@
 // is read by adapters/claude-code.mjs; this file puts them together under the names the hook and tests use.
 // Each function returns a reason string to deny the tool call, or null; answer() gives the hook its whole decision.
 
+import { brandText } from '../lib/constants.mjs';
 import { ALLOW_REASON, READ_ALLOW_REASON, normalise, ownToolAllowed, pluginReadAllowed } from './adapters/claude-code.mjs';
 import { NOTE, decideCall } from './rules/decide.mjs';
 import { commandProblem as posixCommandProblem } from './rules/shell-posix.mjs';
@@ -52,5 +53,5 @@ export function answer(input, { check = decide, hostId, root } = {}) {
 // Claude Code's PreToolUse output for an answer, as one JSON text, or '' for none.
 export function hookOutput(a) {
   if (!a) return '';
-  return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: a.permissionDecision, permissionDecisionReason: a.reason } });
+  return JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: a.permissionDecision, permissionDecisionReason: brandText(a.reason) } });
 }

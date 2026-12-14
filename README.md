@@ -10,23 +10,25 @@ During the beta, invited owners aged 18 or older can deploy up to three apps for
 
 Go back to the chat where you built your app and paste this request.
 
-> Deploy this app with KottonCloud. Check the app folder first. Follow https://kottoncloud.ai/llms.txt and ask before installing anything. Show me the app, destination and cost. Wait for my approval of the plan.
+> Deploy this app using kottoncloud.ai
 
-If the plugin is active, just say “Deploy this app with KottonCloud.”
+Review the installation request. The KottonCloud plugin checks commands and file actions across projects in this tool to help protect passwords and API keys. You’ll approve the deployment plan separately.
 
-You may see **Doorway** during setup. KottonCloud still uses the official plugin ID `doorway` and this repository. The plugin checks actions across projects in your coding tool to help protect passwords and API keys. Review the request before installing.
+If Codex asks for permission, select **Review hooks** beside the message box. Review **KottonCloud** and choose **Trust** only if you agree. In Terminal, use `/hooks`. A chat reply cannot approve this check.
+
+If your chat can’t find KottonCloud, send it the [setup guide](https://kottoncloud.ai/llms.txt).
 
 You’ll need Git, Node.js 22 or later even for Python apps, and either Claude Code 2.1.295 or later or interactive Codex in the ChatGPT app. You don’t need a GitHub account.
 
 ## Sign in and approve your Mac
 
-1. Choose your invited Google account. If asked, click **Create passkey**. Check the window at **app.doorway.cloud** and follow the prompts. Use Touch ID or your Mac password when asked. Save the passkey in a password manager that syncs. If you save it only on this device, add a second passkey in the dashboard before creating an app.
+1. Choose your invited Google account. If asked, click **Create passkey**. Choose **Save passkey** in the **app.doorway.cloud** window. Use Touch ID or your Mac password when asked. Save the passkey in a password manager that syncs. If you save it only on this device, add a second passkey in the dashboard before creating an app.
 2. On **app.kottoncloud.ai**, match the Mac name and fingerprint to your chat. If they differ, stop. Paste the code with ⌘V if the plugin copied it, or enter the code from your chat. Approve within 10 minutes. Never share your code or approval link.
 3. Return to the chat. If it’s waiting for a reply, say `approved` after the browser confirms approval.
 
 ## Choose an app address
 
-With plugin 0.12.5 or later, ask for one address when you create an app. For example, “Deploy this app with KottonCloud at my-planner.mykotton.info.” You can choose `mykotton.live` (the default), `mykotton.com` or `mykotton.info`. Check the full address in the plan before approving.
+New apps use `mykotton.live` by default. You can also ask for `mykotton.com` or `mykotton.info` when you create an app. Check the full address in the plan before approving.
 
 An app name is reserved across all three domains. Only the address you choose serves the app. Existing apps keep their current addresses.
 
@@ -38,41 +40,48 @@ After deployment, KottonCloud checks that the app responds. Open the link when y
 
 ## Manual installation
 
-Skip this section if your coding tool already installed the plugin. Otherwise, run the commands for your tool in Terminal.
+Skip this section if the plugin is already active. The plugin is called **KottonCloud**. Its marketplace is still named `doorway` and its official source remains `doorway-cloud/doorway-plugin`. If you previously installed Doorway, start with [Update](#update).
 
 ### Claude Code
 
-    claude plugin install doorway --marketplace doorway-cloud/doorway-plugin
+    claude plugin install kottoncloud --marketplace doorway-cloud/doorway-plugin
 
-In Claude Code, run `/reload-plugins` or start a new session in the existing app folder. Ask to deploy with KottonCloud or run `/doorway:deploy`.
+In Claude Code, run `/reload-plugins` or start a new session in the existing app folder. Ask to deploy with KottonCloud or run `/kottoncloud:deploy`.
 
 ### Codex
 
     codex plugin marketplace add doorway-cloud/doorway-plugin
-    codex plugin add doorway@doorway
+    codex plugin add kottoncloud@doorway
 
 Skip the first command if you already added the official source. If the name is in use by another source, check it before making any changes. If Terminal can’t find `codex`, replace it with `/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex`.
 
-Start an interactive session in the existing app folder. If Codex asks to review the plugin’s safety check, select **Review hooks**. You can also open **Settings → Hooks** in the ChatGPT app or `/hooks` in Terminal. Review only this plugin’s entry and choose **Trust** if you agree.
+Start an interactive session in the existing app folder. If Codex asks, review the KottonCloud entry as [described above](#deploy-your-first-app).
 
-Ask Codex to deploy with KottonCloud. If you need to select the skill, use the @ picker in the app, or enter `$doorway:deploy-steps` or use `/skills` in Terminal.
+Ask Codex to deploy with KottonCloud. If you need to select the skill, use the @ picker in the app, or enter `$kottoncloud:deploy-steps` or use `/skills` in Terminal.
 
 ## Update
 
+Switching from Doorway keeps your apps, sign-in and passkeys. Keep only one copy active.
+
 **Claude Code**
 
-    claude plugin marketplace update doorway
-    claude plugin update doorway@doorway
+Run `claude plugin marketplace update doorway`, then `claude plugin list`.
+
+- KottonCloud installed? Run `claude plugin update kottoncloud@doorway`.
+- Name changed but no package listed? If you approve, run `claude plugin install kottoncloud@doorway` once.
+- Doorway still active? Restart Claude Code and check again before switching.
 
 **Codex**
 
-    codex plugin marketplace upgrade doorway
+1. Run `codex plugin list --json` **before updating**. Check whether `doorway@doorway` is installed from `doorway-cloud/doorway-plugin`.
+2. Run `codex plugin marketplace upgrade doorway`. The old entry may disappear from the list while still installed.
+3. If you confirmed the old installation and want to switch, run `codex plugin remove doorway@doorway`. If KottonCloud is missing, run `codex plugin add kottoncloud@doorway`.
 
-Start a new session after updating. If Codex asks to review the updated safety check, review this plugin’s entry again. Check the version with `codex plugin list` or `claude plugin list`.
+Start a new session. If Codex asks, [review the KottonCloud hook](#deploy-your-first-app).
 
 ## Remove from Codex
 
-    codex plugin remove doorway@doorway
+    codex plugin remove kottoncloud@doorway
     codex plugin marketplace remove doorway
 
 Removing the plugin leaves your KottonCloud sign-in, key and settings on your Mac.
