@@ -87,7 +87,7 @@ const READY_WORDS = HOST.deploysWithTools
   : `When ready it writes ${SSH_CONFIG_SHOWN} and ${KNOWN_HOSTS_SHOWN}, checks that SSH logs in, and returns the ssh alias, the rsync command with a new trash folder for this one sync, the app URL, the dashboard URL and the identity note settings.`;
 
 export const STATUS = { name: TOOL_NAMES[3], title: 'App and VM status',
-  description: `Report an app and its VM. Waits up to wait_seconds for the VM to be ready; for an app that is deleted, missing, stopped or failed it returns at once with a message to tell the owner. ${HOST.words.statusReady || READY_WORDS} Each app has health: up, down or unknown (not checked yet, or not running); a down app's /health failed Doorway's last 3 checks, and the result has down.tell_the_owner to tell the owner. Each app says its size, memory_gib and disk_gb. While a size change has the server stopped (status resizing) it waits, as for a VM that is starting. With no app given, lists the owner's apps. A result with update: tell the owner update.tell_the_owner in one line.`,
+  description: `For app lookup, health summaries or dashboard links across chats, call with no arguments. Supplying a target prepares local server access and is only for deployment. Report an app and its VM. Waits up to wait_seconds for the VM to be ready; for an app that is deleted, missing, stopped or failed it returns at once with a message to tell the owner. ${HOST.words.statusReady || READY_WORDS} Each app has health: up, down or unknown (not checked yet, or not running); a down app's /health failed Doorway's last 3 checks, and the result has down.tell_the_owner to tell the owner. Each app says its size, memory_gib and disk_gb. While a size change has the server stopped (status resizing) it waits, as for a VM that is starting. With no app given, lists the owner's apps. A result with update: tell the owner update.tell_the_owner in one line.`,
   inputSchema: schema({ ...target, wait_seconds: { type: 'integer', minimum: 0, maximum: STATUS_WAIT.max, description: `Default ${STATUS_WAIT.default}.` } }),
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true } };
 
@@ -134,8 +134,8 @@ export function statusTool(ctx) {
 
   async function appStatus({ subdomain, app_id, wait_seconds = STATUS_WAIT.default } = {}, progress = () => {}) {
     if (!subdomain && !app_id) {
-      const [{ apps = [] }, sizes] = await Promise.all([api.apps(), prices()]);
-      return { apps: apps.map(a => ({ app_id: a.app_id, name: a.name, subdomain: a.subdomain, status: a.status, url: a.url,
+      const [{ apps = [] }, sizes] = await Promise.all([api.catalog(), prices()]);
+      return { apps: apps.map(a => ({ app_id: a.app_id, name: a.name, subdomain: a.subdomain, status: a.status, url: a.url, dashboard_url: dashboardFor(a.app_id),
         ...visibility(a), ...sizeOf(a, sizes), ...healthOf(a) })), dashboard_url: dashboardFor() };
     }
     const deadline = endBy(Date.now() + statusWait(wait_seconds) * 1000);     // or the end of a limited call's time

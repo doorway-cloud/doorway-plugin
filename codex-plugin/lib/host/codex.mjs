@@ -84,6 +84,7 @@ export const CODEX = Object.freeze({
   // project_dir is required for every tool that has it, so two sessions' calls never share an arguments hash.
   requireProjectDir: true,
   words: Object.freeze({
+    loginClosing: 'When the browser confirms sign-in, reply approved in this chat.',
     projectDirDefault: 'Required: the project folder, as an absolute path (this session\'s folder or a folder inside it).',
     // Where the owner reviews and trusts hooks (learn.chatgpt.com/docs/hooks).
     trustHooks: `Check this chat’s project folder first. If ${DISPLAY_NAME} still needs trust, use Review hooks if shown, otherwise Codex Settings → Hooks (terminal: /hooks). Choose Trust only if you agree.`,

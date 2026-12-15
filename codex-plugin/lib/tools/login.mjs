@@ -80,18 +80,23 @@ export function clientNotice(c = client, from = HOST.guardBlocksFrom) {
 }
 
 // The browser determines whether this account needs Google sign-in or passkey setup.
-const PASSKEY_WHEN = 'If asked, sign in with Google and create a passkey.';
-// The code alone in a code block, then the two steps on the page, as Markdown lines that the AI writes word for word
-// (a first owner missed the code in the middle of one long sentence). Without a code (an older backend sends none)
-// there is no code part, and step 2 only approves. withPasskey: the renewal, whose page always asks for the passkey.
+const PASSKEY_WHEN = 'Sign in with Google if needed. Create a passkey if asked.';
+// Keep the code in a copyable block, then describe the steps in browser order.
+// A renewal already has a passkey. Older servers may omit the code.
 // manualUrl is the same trusted URL login.start made, and only shown if the browser couldn't open it.
 export function codeSteps({ label, fingerprint, code, withPasskey = false, manualUrl }) {
   const page = manualUrl ? `[Open the sign-in page](${manualUrl}).` : 'A page opened in your browser.';
   const passkey = withPasskey ? ' with your passkey' : '';
   return [
     ...(code ? [`Your ${BRAND} code:`, '', '```', code, '```', ''] : []),
-    `1. ${page} Check that it shows this laptop: "${label}", fingerprint ${fingerprint}.`,
-    code ? `2. Copy this code into the page or type it, then approve${passkey}.` : `2. Approve on that page${passkey}.`,
+    ...(!withPasskey ? [
+      `1. ${page} ${PASSKEY_WHEN}`,
+      `2. Match this laptop: "${label}", fingerprint ${fingerprint}.`,
+      code ? '3. Enter the code above and approve.' : '3. Approve on that page.',
+    ] : [
+      `1. ${page} Check that it shows this laptop: "${label}", fingerprint ${fingerprint}.`,
+      code ? `2. Copy this code into the page or type it, then approve${passkey}.` : `2. Approve on that page${passkey}.`,
+    ]),
   ].join('\n');
 }
 
@@ -203,7 +208,8 @@ export function loginTool(ctx) {
     const { verifier, challenge } = login.pkce();
     const state = login.newState();
     const started = ctx.now().getTime();
-    const listener = await login.listen(state);
+    const completion = Promise.withResolvers();
+    const listener = await login.listen(state, { completion: completion.promise });
     const { loginId, approveUrl, confirmCode, expiresIn } = await login.start({ base: apiBase, deviceName: label, publicKey: key.publicKey, fingerprint: key.fingerprint, challenge, redirectUri: listener.redirectUri, state })
       .catch(e => { listener.close(); throw e; });
     const flow = { approveUrl, confirmCode, listener, renewal, failed: false, finished: false };
@@ -226,7 +232,11 @@ export function loginTool(ctx) {
       flow.vmsFailed = vmsFailed;
       return { saved, vmsFailed };
     }));
-    flow.done.catch(e => { flow.failed = true; flow.error = e; });
+    flow.done.then(() => completion.resolve(renewal ? 'renewed' : 'saved'), e => {
+      flow.failed = true;
+      flow.error = e;
+      completion.resolve(e?.local ? 'local' : 'failed');
+    });
     pending = flow;
     if (!renewal) {
       startWait(flow);
@@ -298,7 +308,7 @@ export function loginTool(ctx) {
     if (opened) return { status: 'waiting_for_approval', page_opened: true, device: label,
       ...(flow.prompt ? { sign_in_ref: flow.prompt.ref } : {}),
       fingerprint: key.fingerprint, approve_url: flow.approveUrl, ...(flow.confirmCode ? { confirm_code: flow.confirmCode } : {}),
-      tell_the_owner: `${codeSteps({ label, fingerprint: key.fingerprint, code: flow.confirmCode, manualUrl: flow.manualUrl })}\n\n${PASSKEY_WHEN}`,
+      tell_the_owner: codeSteps({ label, fingerprint: key.fingerprint, code: flow.confirmCode, manualUrl: flow.manualUrl }),
       next: NEXT_OPENED, ...loginNotices(now?.me, false) };
     const wait = Math.min(loginWait(wait_seconds) * 1000, Math.max(0, timeLeft() - AFTER_WAIT_MS));
     // An unexpected follow-up must not hide the initial code behind a long wait. Give an in-flight
@@ -310,7 +320,7 @@ export function loginTool(ctx) {
           flow.prompt.folder === (callFolder() ?? ctx.projectDir) && key.fingerprint === flow.prompt.fingerprint &&
           ctx.now().getTime() < flow.prompt.until - 5000) {
         return { status: 'waiting_for_approval', sign_in_ref: flow.prompt.ref,
-          tell_the_owner: 'Finish sign-in in the chat where you started it. Tell me when the page says it is approved.',
+          tell_the_owner: 'Finish sign-in in the chat where you started it. When the browser confirms sign-in, reply approved in this chat.',
           next: RESTORE_MESSAGE, ...loginNotices(now?.me, false) };
       }
     }

@@ -111,6 +111,11 @@ export function client({ base = API_BASE, getCredential, fetchImpl = fetch, host
   return {
     me: () => call('GET', '/v1/me'),
     apps: () => call('GET', '/v1/apps'),
+    catalog: () => call('GET', '/v1/app-catalog'),
+    preflight: body => call('POST', '/v1/app-preflight', body, { timeoutMs: 10000 }),
+    checkLink: app => call('POST', `/v1/apps/${id(app.app_id)}/check-link`, {
+      url: app.url, instance_id: app.instance_id, visibility: app.visibility, signup_suspended: Boolean(app.signup_suspended),
+    }, { timeoutMs: 9000 }),
     app: appId => call('GET', `/v1/apps/${id(appId)}`),
     sizes: () => call('GET', '/v1/sizes'),          // the price table (Change size): what each size and disk costs a month
     createApp,

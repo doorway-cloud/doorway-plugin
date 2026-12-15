@@ -16,7 +16,7 @@ const unsafe = () => new CreationError(`${BRAND} could not verify its private cr
 
 // Reuse the upload exclusions and traversal limits. No source files are opened.
 // Include folder identity so a replacement directory with the same path cannot resume.
-export function creationSnapshot(root) {
+export function creationSnapshot(root, files = null) {
   try {
     if (!path.isAbsolute(root) || fs.realpathSync.native(root) !== root) throw conflict();
     const stat = fs.lstatSync(root);
@@ -24,8 +24,10 @@ export function creationSnapshot(root) {
     const { entries } = walkProject(root, { collect: true });
     const digest = crypto.createHash('sha256').update(JSON.stringify([root, stat.dev, stat.ino]));
     for (const { path: rel, type, st, link } of entries) {
-      digest.update(JSON.stringify([rel, type, st.dev, st.ino, st.mode, link,
-        ...(type === 'dir' ? [] : [st.size, st.mtimeMs, st.ctimeMs])]));
+      const facts = JSON.stringify([rel, type, st.dev, st.ino, st.mode, link,
+        ...(type === 'dir' ? [] : [st.size, st.mtimeMs, st.ctimeMs])]);
+      digest.update(facts);
+      if (files && type !== 'dir') files.set(rel, facts);
     }
     return digest.digest('hex');
   } catch {

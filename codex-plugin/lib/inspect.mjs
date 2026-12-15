@@ -381,12 +381,14 @@ export function inspectProject(dir, { email, issuer = IDENTITY_ISSUER, maxNameEn
   const pyReq = read(path.join(root, 'requirements.txt')) || read(path.join(root, 'pyproject.toml')) || '';
 
   let runtime = { kind: 'unknown' };
-  if (pkg || ['server.mjs', 'server.js', 'index.mjs', 'index.js'].some(has)) {
-    const entry = ['server.mjs', 'server.js', 'index.mjs', 'index.js', 'app.mjs'].find(has) || pkg?.main || null;
+  const nodeEntry = ['server.mjs', 'server.js', 'index.mjs', 'index.js', 'app.mjs', 'app.js'].find(has);
+  const pythonEntry = ['main.py', 'app.py', 'manage.py', 'server.py', 'wsgi.py', 'asgi.py'].find(has);
+  if (pkg || nodeEntry) {
+    const entry = nodeEntry || pkg?.main || null;
     runtime = { kind: 'node', node_engines: pkg?.engines?.node || null, start: pkg?.scripts?.start || (entry ? `node ${entry}` : null),
       build: pkg?.scripts?.build || null, entry, dependencies: deps.length, lockfile: ['package-lock.json', 'pnpm-lock.yaml', 'yarn.lock'].find(has) || null };
-  } else if (has('requirements.txt') || has('pyproject.toml') || has('Pipfile')) {
-    runtime = { kind: 'python', entry: ['main.py', 'app.py', 'manage.py', 'server.py'].find(has) || null };
+  } else if (pythonEntry || has('requirements.txt') || has('pyproject.toml') || has('Pipfile')) {
+    runtime = { kind: 'python', entry: pythonEntry || null };
   } else if (has('index.html')) {
     runtime = { kind: 'static', entry: 'index.html' };
   }

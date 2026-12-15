@@ -13,7 +13,7 @@
 
 import fs from 'node:fs';
 import { findApp } from '../api.mjs';
-import { VM_SOURCE_DIR, dashboardFor, paths as pathsFor } from '../constants.mjs';
+import { REVIEW_RESTART, REVIEW_HEALTH, VM_SOURCE_DIR, dashboardFor, paths as pathsFor } from '../constants.mjs';
 import { HOST } from '../host/index.mjs';
 import { endBy } from '../host/limit.mjs';
 import { PLATFORM } from '../platform/index.mjs';
@@ -87,6 +87,14 @@ export function runTool(ctx) {
         progress(result.tell_the_owner);
       }
     }
+    if (job.step === 'health' && done.link_pending) {
+      return { ...result, tell_the_owner: 'The app started. I haven’t confirmed its link yet.',
+        next: 'Show the status once. Retry only health on the same app after a brief wait, at most twice. ' +
+          'If still pending, provide its dashboard link. Do not repeat the upload or restart, and do not announce success.' };
+    }
+    if (job.step === 'health' && done.release_changed) {
+      return { ...result, next: 'Stop. The current release could not be verified. Check the original app in the dashboard. Never start a second server.' };
+    }
     if (job.step === 'health') {
       if (job.launch) {
         result.launch = job.launch;
@@ -137,16 +145,36 @@ export function runTool(ctx) {
     }
     const approval = ['deploy', 'restart', 'make_readable'].includes(step.step) ? ctx.review?.target(app) : null;
     const out = outputBuffer();
+    const receipt = step.step === 'health' && ctx.review?.awaiting(app);
+    if (step.step === 'health' && ctx.review?.unmatched(app)) {
+      return not('The current app no longer matches the deployment I started. Check its dashboard.', {
+        release_changed: true, next: 'Stop. Do not announce success, start another server or repeat the deployment.' });
+    }
+    if (receipt) step.command = REVIEW_HEALTH;
+    if (step.step === 'restart' && approval && built.has(app.app_id)) step.command = REVIEW_RESTART;
     const afterBuild = step.step === 'restart' && built.has(app.app_id);
     if (step.step === 'deploy' || step.step === 'restart') resetBuild(app.app_id);
     const job = registry.start({ appId: app.app_id, subdomain: entry.subdomain }, () => runStep({ step, entry, p: p(), programs, out, children, stopped: () => closing,
       onDir: d => { job.dir = d; dirs.add(d); } })
-      .then(result => {
+      .then(async result => {
         const { ok } = result;
+        const stamp = out.text().match(/(?:^|\n)KC_WEB=([0-9a-f]{32})\s*$/)?.[1];
+        if (stamp && (receipt || (approval && afterBuild))) {
+          result.output = result.output?.replace(/(?:^|\n)KC_WEB=[0-9a-f]{32}\s*$/, '');
+        }
         if (step.step === 'deploy' && ok) built.add(app.app_id);
-        if (step.step === 'restart' && ok && afterBuild) ctx.review?.completed(approval);
-        if (step.step === 'health' && ok && !closing) {
-          const kind = ctx.review?.healthy(app);
+        if (step.step === 'restart' && ok && afterBuild) ctx.review?.completed(approval, stamp);
+        if (receipt && ok && !closing) {
+          if (!stamp || receipt.stamp !== stamp) return { ...result, ok: false, release_changed: true,
+            error: 'The running web process could not be matched to this deployment.' };
+          const link = await api.checkLink(app).catch(error => error?.code === 'target_changed' ? { changed: true } : null);
+          if (link?.changed) return { ...result, ok: false, release_changed: true,
+            error: 'The app changed while its link was being checked.' };
+          if (link?.reachable !== true || link.app_id !== app.app_id ||
+              link.instance_id !== app.instance_id || link.url !== app.url) {
+            return { ...result, ok: false, link_pending: true, dashboard_url: dashboardFor(app.app_id) };
+          }
+          const kind = !closing && ctx.review?.healthy(app, receipt);
           if (kind) {
             job.launch = launchDetails(app, kind);
             // Only a new app gets a browser card. Polls and updates stay in chat.

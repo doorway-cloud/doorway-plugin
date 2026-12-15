@@ -34,6 +34,13 @@ export function projectApp(host, all, layer = HOST, account = null) {
   const url = `https://${host}`;
   if (!all) return { url, next: SIGNED_OUT_NEXT };
   const mine = all.find(a => urlHost(a.url) === host);
+  if (mine?.status === 'deleted' || mine?.status === 'deleting') {
+    return { url: mine.url, app_id: mine.app_id, name: mine.name, status: mine.status, in_your_apps: true,
+      ...(mine.destroy_after ? { reserved_until: mine.destroy_after } : {}),
+      next: 'This project names a deleted app. Its address stays reserved during the undo period. ' +
+        'If the owner asked to start fresh, propose a new private app at an available address, including the startup address change. ' +
+        'Otherwise ask once whether to restore the previous app in the dashboard or start fresh. Do not restore, reuse old access or copy old data automatically.' };
+  }
   if (mine) return { url: mine.url, name: mine.name, subdomain: mine.subdomain, status: mine.status, ...visibility(mine), in_your_apps: true };
   // A historic address is only a hint. Require this account's canonical URL and the same single slug.
   const [slug, ...labels] = host.split('.');
@@ -42,6 +49,9 @@ export function projectApp(host, all, layer = HOST, account = null) {
       (APPS_DOMAINS.length > 1 && APPS_DOMAINS.includes(previous)))) {
     // A slug is unique across all zones. Only the exact URL returned by this account is canonical.
     const current = all.find(a => a.subdomain === slug && APPS_DOMAINS.some(domain => a.url === appUrl(slug, domain)));
+    if (current && ['deleted', 'deleting'].includes(current.status)) {
+      return { ...projectApp(urlHost(current.url), all, layer, account), previous_url: url };
+    }
     if (current) return {
       url: current.url, name: current.name, subdomain: slug, status: current.status, ...visibility(current), in_your_apps: true, previous_url: url,
       next: `Explain that the Procfile names ${url} and the account lists ${current.url}. Include the Procfile host and any other_issuer edits in the redeploy question. ` +
@@ -64,7 +74,8 @@ export function inspectTool(ctx) {
   return async function doorway_inspect({ project_dir, apps_domain, review, review_id } = {}, progress, request) {
     if (review !== undefined || review_id !== undefined) {
       if (!ctx.review) throw new Error('Interactive review is unavailable. No changes were made.');
-      return ctx.review.request({ project_dir, apps_domain, review, review_id }, request);
+      return ctx.review.request({ project_dir, apps_domain, review, review_id }, request,
+        options => doorway_inspect(options, progress, request));
     }
     const inspection = clearInspection(ctx, { inspecting: true });
     const domain = appsDomain(apps_domain);
@@ -80,7 +91,7 @@ export function inspectTool(ctx) {
       }
       if (signedIn) {
         try {
-          const list = (await api.apps()).apps;
+          const list = (await api.catalog()).apps;
           if (Array.isArray(list) && list.every(app => app && typeof app.app_id === 'string')) all = list;
         } catch { /* An app-list outage says nothing about the sign-in. */ }
       }
@@ -103,6 +114,14 @@ export function inspectTool(ctx) {
       }
     }
     const result = inspectProject(root, { email });
+    // A deleted app still holds its name across every app domain. Only change a suggestion.
+    if (all?.some(app => app.subdomain === result.suggestion.subdomain)) {
+      const base = result.suggestion.subdomain.slice(0, 26).replace(/-+$/, '');
+      const taken = new Set(all.map(a => a.subdomain));
+      let n = 2;
+      while (taken.has(base + '-' + n)) n++;
+      result.suggestion.subdomain = base + '-' + n;
+    }
     result.suggestion.url = appUrl(result.suggestion.subdomain, domain);      // the address the plan names
     const sizes = account.creation.allowed ? await prices({ refresh: true }) : null;
     const { size, disk_gb } = result.suggestion;

@@ -174,7 +174,7 @@ function reviewPage() {
       const response = await fetch(location.pathname, { method: 'POST', cache: 'no-store', keepalive: true,
         headers: { 'Content-Type': 'application/json', 'X-Review-Token': csrf }, body: JSON.stringify(answer) });
       if (response.status !== 204) throw new Error();
-      if (answer.decision === 'approve') complete('Plan approved', 'Return to the chat to follow deployment progress.');
+      if (answer.decision === 'approve') complete('Approval received', 'Return to your chat. It will confirm the plan and show deployment progress.');
       else if (answer.decision === 'change') complete('Plan not approved', 'Return to the chat to review your changes.');
       else complete('Deployment canceled', 'You can close this tab.');
     } catch { complete('Couldn’t confirm your decision', 'Return to the chat to check the status before trying again.'); }

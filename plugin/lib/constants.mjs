@@ -128,6 +128,12 @@ export const VM_TRASH_DIR = '/srv/app/trash';
 export const TRASH_KEPT = 'kept for 7 days, or until the trash passes 2 GB';
 export const VM_RESTART = 'sudo /usr/local/sbin/doorway-restart';
 export const VM_HEALTH = 'curl -fsS http://127.0.0.1:8000/health';
+// On a reviewed deploy, identify the web service invocation. A redirect or a different process cannot
+// confirm this release. These are fixed commands, with no owner or model input.
+const invocation = '/usr/bin/systemctl show doorway-app@web.service --property=InvocationID --value';
+const stamp = `printf '\\nKC_WEB=%s\\n' "$(${invocation})"`;
+export const REVIEW_RESTART = VM_RESTART + ' && ' + stamp;
+export const REVIEW_HEALTH = `code=$(curl -sS --max-time 5 -o /dev/null -w '%{http_code}' http://127.0.0.1:8000/health) && [ "$code" = 200 ] && ${stamp}`;
 
 export const SIZES = { small: 't3.small', medium: 't3.medium', large: 't3.large' };
 export const DISK_SIZES = [20, 50, 100];                     // GB of data disk; it grows later on the dashboard, never shrinks

@@ -81,11 +81,11 @@ const PAGE = (title, text) => `<!doctype html><meta charset="utf-8"><title>${tit
 
 // Listen on 127.0.0.1 only, on a port the OS picks. Resolves once with
 // {code} or rejects with the page's error. Anything else gets a 404.
-export async function listen(state, { timeoutMs = FLOW_SECONDS * 1000 } = {}) {
+export async function listen(state, { timeoutMs = FLOW_SECONDS * 1000, completion } = {}) {
   let settle;
   const result = new Promise((resolve, reject) => { settle = { resolve, reject }; });
   let done = false;
-  const server = http.createServer((req, res) => {
+  const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
     const hostOk = req.headers.host === `127.0.0.1:${server.address().port}`;
     if (done || req.method !== 'GET' || url.pathname !== CALLBACK_PATH || !hostOk) {
@@ -109,8 +109,26 @@ export async function listen(state, { timeoutMs = FLOW_SECONDS * 1000 } = {}) {
       if (error === 'access_denied') failure.declined = true;
       settle.reject(failure);
     } else {
-      res.writeHead(200, headers).end(PAGE(BRAND, `This laptop is approved. You can close this tab and go back to ${HOST.terminalCommand ? 'your terminal or ' : ''}${HOST.name}.`));
+      // Redeem first, then complete the already-open response. Never put the code in the HTML.
       settle.resolve({ code });
+      const page = text => res.writeHead(200, headers).end(PAGE(BRAND, text));
+      if (!completion) return page(`Approval received. Return to ${HOST.terminalCommand ? 'your terminal' : HOST.name} to check sign-in.`);
+      let timer;
+      const outcome = await Promise.race([completion, new Promise(resolve => {
+        timer = setTimeout(() => resolve('waiting'), 15_000);
+      })]);
+      clearTimeout(timer);
+      if (res.destroyed) return;
+      if (outcome === 'saved') {
+        const next = HOST.id === 'codex' ? 'Return to the same Codex chat and reply <strong>approved</strong>.' :
+          HOST.continuesAfterApproval ? 'Return to Claude Code. If it’s still waiting, reply <strong>approved</strong>.' :
+          'Return to your chat and reply <strong>approved</strong>.';
+        return page(`<strong>You’re signed in.</strong><p>${next}</p>`);
+      }
+      if (outcome === 'renewed') return page('This laptop’s approval was renewed. You can close this tab.');
+      if (outcome === 'local') return page('This computer couldn’t save the sign-in. Return to your chat to check local access.');
+      if (outcome === 'waiting') return page('Finishing sign-in. Return to your chat and ask it to check sign-in.');
+      return page('Sign-in didn’t finish. Return to your chat to try again.');
     }
   });
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });

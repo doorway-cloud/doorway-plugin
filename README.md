@@ -8,7 +8,7 @@ During the beta, invited owners aged 18 or older can deploy up to three apps for
 
 ## Deploy your first app
 
-Start in the chat where your app works. If the folder moved, open its existing folder and start a chat there. Paste this request.
+Start in the chat where your app works. A single app in a subfolder works too. If the folder moved, open the existing folder. Paste this request.
 
 > Deploy this app using kottoncloud.ai
 
@@ -16,7 +16,7 @@ Review the installation request. The KottonCloud plugin checks commands and file
 
 If Codex asks you to trust the safety check, use **Review hooks** if shown or open **Settings → Hooks** in Codex. Review **KottonCloud** and choose **Trust** only if you agree. In Terminal, use `/hooks`. A chat reply cannot approve this check.
 
-If your chat can’t find KottonCloud, send it the [setup guide](https://kottoncloud.ai/llms.txt).
+In Codex you can use the prompt without an @ mention. If the plugin is installed but unavailable, choose **Continue deployment** if offered or start one new chat in the same folder. In Claude Code, try `/reload-plugins` once. If setup still fails, use the [setup guide](https://kottoncloud.ai/llms.txt).
 
 You’ll need Git, Node.js 22 or later even for Python apps, and either Claude Code 2.1.295 or later or interactive Codex in the ChatGPT app. You don’t need a GitHub account.
 
@@ -24,15 +24,17 @@ You’ll need Git, Node.js 22 or later even for Python apps, and either Claude C
 
 1. Choose your invited Google account. If asked, click **Create passkey**. Choose **Save passkey** in the **app.doorway.cloud** window. Use Touch ID or your Mac password when asked. Save the passkey in a password manager that syncs. If you save it only on this device, add a second passkey in the dashboard before creating an app.
 2. On **app.kottoncloud.ai**, match the Mac name and fingerprint to your chat. If they differ, stop. Copy or type the code from the last chat message into that page. The plugin leaves your clipboard alone. Approve within 10 minutes. Never share your code or approval link.
-3. After the browser confirms approval, reply `approved` in the same Codex chat. Claude Code usually continues automatically. If it’s still waiting, reply `approved`.
+3. When the browser says **You’re signed in**, reply `approved` in the same Codex chat. Claude Code usually continues automatically. If it’s still waiting, reply `approved`.
 
 ## Choose an app address
 
 New apps use `mykotton.live` by default. You can also ask for `mykotton.com` or `mykotton.info` when you create an app. Check the full address in the plan before approving.
 
-An app name is reserved across all three domains. Only the address you choose serves the app. Existing apps keep their current addresses.
+An app name is reserved across all three domains. Only the address you choose serves the app. Existing apps keep their current addresses. A recently deleted app can keep its address during the undo period. Choose restore to recover it, or use a new address for a fresh private app without the old data and invitations.
 
 ## Approve or change the plan
+
+KottonCloud checks your account, address and price before asking you to create an app. If a file changed while the plan was being prepared, the plugin can check it again once.
 
 Codex opens one review in your browser. Claude Code shows the review in chat when supported, otherwise in your browser. A browser review expires after five minutes.
 
@@ -58,7 +60,7 @@ Skip this section if the plugin is already active. The plugin is called **Kotton
 
     claude plugin install kottoncloud --marketplace doorway-cloud/doorway-plugin
 
-In Claude Code, run `/reload-plugins` or start a new session in the existing app folder. Ask to deploy with KottonCloud or run `/kottoncloud:deploy`.
+Continue in the same chat if the plugin is active. If needed, use `/reload-plugins` once. Ask to deploy with KottonCloud or run `/kottoncloud:deploy`.
 
 ### Codex
 
@@ -67,9 +69,9 @@ In Claude Code, run `/reload-plugins` or start a new session in the existing app
 
 Skip the first command if you already added the official source. If the name is in use by another source, check it before making any changes. If Terminal can’t find `codex`, replace it with `/Applications/ChatGPT.app/Contents/Resources/codex-cli/bin/codex`.
 
-Start an interactive session in the existing app folder. If Codex asks, review the KottonCloud entry as [described above](#deploy-your-first-app).
+Continue in the app’s chat if KottonCloud is available. If Codex asks, review the KottonCloud entry as [described above](#deploy-your-first-app).
 
-Ask Codex to deploy with KottonCloud. If you need to select the skill, use the @ picker in the app, or enter `$kottoncloud:deploy-steps` or use `/skills` in Terminal.
+Ask Codex to deploy with KottonCloud. If a new chat is needed, open one in the same app folder and resend the request once. In Terminal, use `$kottoncloud:deploy-steps` or `/skills`.
 
 ## Update
 

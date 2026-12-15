@@ -1,10 +1,12 @@
 // One in-memory review per MCP session. Inspection supplies the trusted facts.
 // No URL, cost, visibility, approval flag or browser destination comes from the model.
+import fs from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { APPS_DOMAIN, APPS_DOMAINS, BRAND, DISK_SIZES, SUBDOMAIN_RE, appUrl } from '../constants.mjs';
 import { CreationError, creationSnapshot } from '../creation.mjs';
 import { HOST } from '../host/index.mjs';
 import { toolProjectFolder } from '../project.mjs';
+import { selectFolder } from './folders.mjs';
 import { costOf, SIZE_NAMES } from './shared.mjs';
 
 const lineList = { type: 'array', maxItems: 16, items: { type: 'string', minLength: 1, maxLength: 240 } };
@@ -18,6 +20,7 @@ export const reviewInput = {
       kind: { type: 'string', enum: ['create', 'update'] },
       description: { type: 'string', minLength: 1, maxLength: 100 },
       changes: { ...lineList, description: 'List every proposed file and change by purpose. No credentials, code or links.' },
+      files: { ...lineList, description: 'Exact relative file paths that you intend to edit. No globs, secrets, or directories.' },
       warnings: lineList, app_id: { type: 'string', description: 'Required for an update. Use the exact existing account app ID.' },
       name: { type: 'string' }, subdomain: { type: 'string' }, size: { type: 'string', enum: Object.keys(SIZE_NAMES) },
       disk_gb: { type: 'integer', enum: DISK_SIZES },
@@ -39,6 +42,19 @@ const issues = {
   invalid_plan: 'I couldn’t verify the plan. Ask me to check the app and prices again.',
   invalid_reply: 'I couldn’t verify the review response. Ask me to open a fresh review.',
   review_unavailable: 'The review failed. Ask me to retry.',
+  project_changed: 'The project changed again. Finish saving it, then ask me to check it again.',
+  account_changed: 'The signed-in account or app changed. Check the selected account and app.',
+  app_limit: 'Your account has reached its app limit. Check your apps in the dashboard.',
+  size_limit: 'That server size or storage exceeds your account limit. Choose a smaller plan.',
+  bad_subdomain: 'That address is unavailable. Choose another name.',
+  subdomain_taken: 'That address is taken. Choose a different address.',
+  app_deleted: 'Your deleted app still has this address. Restore it or choose a new address for a fresh app.',
+  waitlisted: 'This account is on the waitlist. Use the invited Google account.',
+  passkey_required: 'Add a passkey in your dashboard before creating an app.',
+  backup_passkey_needed: 'Add a backup passkey in your dashboard before creating an app.',
+  recovery_pending: 'New apps are paused during account recovery.',
+  price_changed: 'The price changed before review. Check the current quote again.',
+  preflight_unavailable: 'I couldn’t confirm the address, limits and price. Try again in a moment.',
 };
 function failed(reason) {
   if (!Object.hasOwn(issues, reason)) reason = 'review_unavailable';
@@ -75,15 +91,26 @@ function prepare(ctx, inspection, draft) {
   const { kind } = draft;
   const description = line(draft.description, 100);
   const changes = lines(draft.changes);
+  const files = lines(draft.files ?? []);
+  if (files.some(f => f.startsWith('/') || /[\\:*?]/.test(f) || f.split('/').some(part => !part || part === '.' || part === '..'))) throw invalid();
+  const omitted = files.filter(f => !changes.some(c => c.includes(f)));
+  if (omitted.length) changes.push('Files to edit · ' + omitted.join(', '));
   const warnings = lines(draft.warnings ?? []);
-  if (!changes.length && kind === 'create') throw invalid();
+  if (!changes.length && kind === 'create' && (!report.procfile?.exists || !report.deploy_sh?.exists || !report.health_route)) {
+    throw new Error('Include the startup and health check changes in this plan before opening review.');
+  }
   if (!changes.length) changes.push('Deploy the current code without editing project files.');
   const safety = HOST.denyRules.notice(HOST.denyRules.file(ctx.paths))?.deny_rules?.in_the_plan;
   if (safety && !changes.includes(safety)) changes.push(safety);
   if (report.local_data?.length) warnings.push('Local data stays on this computer unless you explicitly request a transfer.');
   if (report.beta_limits?.tell_the_owner) warnings.push(report.beta_limits.tell_the_owner);
+  if (kind === 'create' && ['deleted', 'deleting'].includes(report.project_app?.status)) {
+    warnings.push('Fresh server. Your previous app, its data and invitations will not be restored.');
+    if (!changes.some(c => c.includes('Procfile'))) changes.push('Point Procfile at the new app address.');
+    if (files.length && !files.includes('Procfile')) files.push('Procfile');
+  }
   if (report.other_issuer) warnings.push('The sign-in configuration must change to match this environment.');
-  const common = { kind, folder: line(root, 1024), description, changes, safety, warnings: [...new Set(warnings)], options: [], domains: [] };
+  const common = { kind, files, folder: line(root, 1024), description, changes, safety, warnings: [...new Set(warnings)], options: [], domains: [] };
   if (kind === 'update') {
     const app = all.find(a => a.app_id === draft.app_id);
     if (!app || !app.app_id || app.status !== 'ready' || !['private', 'google_signup'].includes(app.visibility) ||
@@ -98,12 +125,52 @@ function prepare(ctx, inspection, draft) {
   if (kind !== 'create' || !report.creation.allowed || !suggestion || !sizes || draft.app_id !== undefined) throw invalid();
   const name = line(draft.name ?? suggestion.name, 60).normalize('NFKC').replace(/ +/g, ' ');
   const subdomain = draft.subdomain ?? suggestion.subdomain;
-  if (typeof subdomain !== 'string' || !SUBDOMAIN_RE.test(subdomain) || all.some(app => app.subdomain === subdomain)) throw invalid();
+  if (typeof subdomain !== 'string' || !SUBDOMAIN_RE.test(subdomain)) throw invalid();
+  const reserved = all.find(app => app.subdomain === subdomain);
+  if (reserved) throw new Error(['deleted', 'deleting'].includes(reserved.status) ? issues.app_deleted : issues.subdomain_taken);
   const options = optionsFor(sizes);
   const chosen = price(options, draft.size ?? suggestion.size, draft.disk_gb ?? suggestion.disk_gb);
   if (!chosen) throw invalid();
   return { ...common, name, subdomain, visibility: 'private', url: appUrl(subdomain, report.apps_domain),
     today: suggestion.today, ...chosen, options, domains: APPS_DOMAINS };
+}
+
+// This check is read-only. The backend repeats it under the quota lock when creating.
+async function preflight(ctx, item, inspection) {
+  const { plan, owner } = item;
+  const { name, subdomain, size, disk_gb } = plan;
+  try {
+    if (plan.kind === 'update') {
+      const [me, catalog] = await Promise.all([ctx.api.me(), ctx.api.catalog()]);
+      const match = catalog.apps.find(a => a.app_id === plan.app_id);
+      const original = inspection.all.find(a => a.app_id === plan.app_id);
+      if (me.user_id !== owner || !match || match.status !== 'ready' || match.url !== plan.url ||
+          ['name', 'visibility', 'signup_suspended', 'size', 'disk_gb', 'instance_id'].some(k => match[k] !== original[k])) {
+        return failed('account_changed');
+      }
+      item.instance = match.instance_id;
+      return null;
+    }
+    const requested = { owner, name, subdomain, size, disk_gb, apps_domain: inspection.report.apps_domain };
+    const answer = await ctx.api.preflight(requested);
+    if (!answer || Object.keys(requested).some(k => answer[k] !== requested[k])) return failed('account_changed');
+    if (answer.prices?.region !== item.region || !Array.isArray(answer.allowed)) return failed('preflight_unavailable');
+    const latest = optionsFor(answer.prices);
+    const available = plan.options.filter(opt => answer.allowed.some(a => a.size === opt.size && a.disk_gb === opt.disk_gb) &&
+      key(price(latest, opt.size, opt.disk_gb)) === key(opt));
+    if (!price(available, size, disk_gb)) return failed('price_changed');
+    plan.options = available;
+    return null;
+  } catch (error) {
+    const reason = error?.code === 'owner_changed' ? 'account_changed' : error?.code;
+    return failed(Object.hasOwn(issues, reason) ? reason : 'preflight_unavailable');
+  }
+}
+
+function directoryId(root) {
+  const info = fs.lstatSync(root);
+  if (!info.isDirectory()) throw invalid();
+  return [info.dev, info.ino].join('/');
 }
 
 function form(plan) {
@@ -188,11 +255,12 @@ function waitFor(entry, signal) {
 }
 
 export function reviews(ctx) {
-  let observed, entry, restarted;
+  let observed, entry, restarted, refreshing, refreshed;
   // A price change on a different server size is irrelevant to this choice.
   const fingerprint = (item, { options, ...choice }) => key([item.owner, item.root, item.snapshot, item.region, choice]);
   function invalidate(inspecting = false) {
     if (!inspecting) restarted = null;
+    if (!refreshing) refreshed = false;
     if (inspecting && entry && !entry.result) {
       throw new Error('A review is already open. Wait for its decision. Do not start another review.');
     }
@@ -203,15 +271,15 @@ export function reviews(ctx) {
     }
   }
   const observe = data => {
-    observed = data;
+    observed = { ...data, directory: directoryId(data.root) };
     if (entry && (data.owner !== entry.owner || data.root !== entry.root || data.snapshot !== entry.snapshot)) {
       entry.controller.abort();
       entry = null;
     }
   };
-  function current(root) {
-    if (!observed || observed.root !== root || !observed.owner) throw invalid();
-    const snapshot = creationSnapshot(root);
+  function current(root, files) {
+    if (!observed || observed.root !== root || !observed.owner || directoryId(root) !== observed.directory) throw invalid();
+    const snapshot = creationSnapshot(root, files);
     if (observed.snapshot && snapshot !== observed.snapshot) throw invalid();
     return snapshot;
   }
@@ -220,16 +288,46 @@ export function reviews(ctx) {
         entry.owner !== observed.owner || entry.root !== observed.root || entry.expires <= Date.now()) throw missing();
     return entry;
   }
-  async function request(args, { elicit, signal } = {}) {
+  async function request(args, { elicit, signal } = {}, inspectAgain) {
     const root = toolProjectFolder(ctx, args.project_dir);
     if (signal?.aborted) return failed('interrupted');
     if (args.review_id !== undefined) {
       if (!entry || args.review_id !== entry.id || args.review !== undefined || args.apps_domain !== undefined ||
-          root !== entry.root || entry.expires <= Date.now() || current(root) !== entry.snapshot) throw invalid();
+          root !== entry.root || entry.expires <= Date.now()) throw invalid();
+      if (entry.result?.status === 'approved' && current(root) !== entry.snapshot) throw invalid();
       return waitFor(entry, signal);
     }
-    if (args.apps_domain !== undefined && args.apps_domain !== observed?.report.apps_domain) throw invalid();
-    const snapshot = current(root);
+    // Refresh at most once before any UI or operation. Never reinterpret a prior decision as a retry.
+    if (entry?.result?.status === 'canceled' && entry.root === root && entry.draft === key(args.review)) return entry.result;
+    if (refreshing) {
+      if (root !== refreshing.root || args.apps_domain !== refreshing.domain) throw invalid();
+      return refreshing.promise;
+    }
+    if (observed && (observed.root !== root || directoryId(root) !== observed.directory ||
+        (args.apps_domain !== undefined && args.apps_domain !== observed.report.apps_domain))) throw invalid();
+    const stale = !observed || observed.snapshot !== creationSnapshot(root);
+    if (stale && !refreshed && !entry && !restarted && inspectAgain) {
+      const prior = observed;
+      const domain = args.apps_domain ?? prior?.report.apps_domain;
+      // Return the new facts, not permission to open a second review. The agent rebuilds the draft.
+      const attempt = refreshing = { root, domain: args.apps_domain };
+      refreshed = true;
+      attempt.promise = Promise.resolve().then(async () => {
+        const report = await inspectAgain({ project_dir: root, apps_domain: domain });
+        if (signal?.aborted) return failed('interrupted');
+        if (!observed || observed.root !== root || !observed.owner || report.folder ||
+            (prior && (prior.owner !== observed.owner || prior.directory !== observed.directory))) {
+          return failed('account_changed');
+        }
+        return { status: 'refreshed', reason: prior ? 'files_changed' : 'inspection_missing', inspection: report,
+          next: 'No review opened. Use this fresh inspection to rebuild the requested plan once for the same folder, account and target. ' +
+            'If any review or operation may already exist, check its result first. Never reopen a declined review.' };
+      });
+      try { return await attempt.promise; } finally { refreshing = null; }
+    }
+    if (stale) return failed('project_changed');
+    const files = new Map();
+    const snapshot = current(root, files);
     const plan = prepare(ctx, observed, args.review);
     const scope = { owner: observed.owner, root, snapshot, region: observed.sizes?.region };
     const identity = fingerprint(scope, plan);
@@ -238,10 +336,16 @@ export function reviews(ctx) {
     entry?.controller.abort();
     const controller = new AbortController();
     restarted = null;
-    const item = entry = { id: randomUUID(), ...scope, identities: new Set([identity]), plan,
+    const item = entry = { id: randomUUID(), ...scope, files, directory: observed.directory, draft: key(args.review), identities: new Set([identity]), plan,
       controller, expires: Date.now() + 30 * 60_000 };
     const browser = Promise.withResolvers();
-    item.done = ask(plan, ctx, elicit, controller.signal, browser.resolve).then(answer => {
+    item.done = preflight(ctx, item, observed).then(async problem => {
+      if (problem) return problem;
+      if (entry !== item || controller.signal.aborted || signal?.aborted) return failed('interrupted');
+      try { if (current(root) !== snapshot) return failed('project_changed'); }
+      catch { return failed('project_changed'); }
+      const answer = await ask(plan, ctx, elicit, controller.signal, browser.resolve);
+      if (answer?.decision === 'cancel') return canceled();
       if (entry !== item || controller.signal.aborted) return failed('interrupted');
       try { if (current(root) !== snapshot) return failed('invalid_plan'); }
       catch { return failed('invalid_plan'); }
@@ -279,7 +383,7 @@ export function reviews(ctx) {
         !quote || quote.monthly !== args.monthly || quote.memory_gib !== args.memory_gib ||
         item.region !== args.region) throw missing();
     if (!item.creating) {
-      item.creating = action().then(app => { item.appId = app.app_id; return app; },
+      item.creating = action().then(app => { item.appId = app.app_id; item.instance = app.instance_id; return app; },
         err => { item.creating = null; throw err; });
     }
     return item.creating;
@@ -287,9 +391,29 @@ export function reviews(ctx) {
   function target(app, root) {
     const item = requireApproval();
     if (toolProjectFolder(ctx, item.root) !== item.root || (root && item.root !== root) ||
+        directoryId(item.root) !== item.directory || (item.instance && app.instance_id !== item.instance) ||
+        (root && selectFolder(root)) ||
         app.app_id !== (item.appId ?? item.plan.app_id) || app.url !== item.plan.url ||
         app.visibility !== (item.plan.visibility === 'public' ? 'google_signup' : 'private') ||
         Boolean(app.signup_suspended) !== Boolean(item.plan.suspended)) throw missing();
+    if (root) {
+      // Only reviewed edits may change between approval and upload. No file contents are opened here.
+      const currentFiles = new Map();
+      creationSnapshot(root, currentFiles);
+      const explicit = item.plan.files;
+      const legacy = new Set(item.plan.changes.join(' ').match(/[a-zA-Z0-9_./-]+/g)?.map(f => f.replace(/[.]$/, '')));
+      for (const file of new Set([...item.files.keys(), ...currentFiles.keys()])) {
+        if (item.files.get(file) === currentFiles.get(file)) continue;
+        const relative = file.replaceAll('\\', '/');
+        const authorized = explicit.length ? explicit.includes(relative) : legacy.has(relative);
+        const newKind = currentFiles.has(file) ? JSON.parse(currentFiles.get(file))[1] : null;
+        if (!authorized || newKind !== 'file') {
+          invalidate();
+          throw new CreationError('Files outside the reviewed changes changed. Nothing was uploaded. Check this folder and review the revised plan for this same app.');
+        }
+      }
+    }
+    if (app.instance_id) item.instance = app.instance_id;
     return item;
   }
   function settings() {
@@ -299,18 +423,27 @@ export function reviews(ctx) {
   }
   // A completed restart consumes the approval. Keep only what the next health
   // check needs to distinguish this deployment from an unrelated status check.
-  function completed(item) {
+  function completed(item, stamp) {
     if (!item || entry !== item) return;
     invalidate();
-    restarted = { id: item.appId ?? item.plan.app_id, url: item.plan.url, kind: item.plan.kind,
+    restarted = { stamp, instance: item.instance, visibility: item.plan.visibility, suspended: Boolean(item.plan.suspended),
+      id: item.appId ?? item.plan.app_id, url: item.plan.url, kind: item.plan.kind,
       until: Date.now() + 10 * 60_000 };
   }
-  function healthy(app) {
-    if (!restarted || restarted.id !== app.app_id || restarted.url !== app.url || Date.now() >= restarted.until) return null;
+  function awaiting(app) {
+    return restarted && restarted.id === app.app_id && restarted.url === app.url && restarted.instance &&
+      restarted.instance === app.instance_id && app.visibility === (restarted.visibility === 'private' ? 'private' : 'google_signup') &&
+      Boolean(app.signup_suspended) === restarted.suspended && Date.now() < restarted.until ? restarted : null;
+  }
+  function unmatched(app) {
+    return restarted?.id === app.app_id && !awaiting(app);
+  }
+  function healthy(app, receipt) {
+    if (!receipt || !awaiting(app) || restarted !== receipt) return null;
     const { kind } = restarted;
     restarted = null;
     return kind;
   }
-  return { observe, invalidate, request, create, target, settings, completed, healthy,
+  return { observe, invalidate, request, create, target, settings, completed, awaiting, unmatched, healthy,
     updating: owner => entry?.plan.kind === 'update' && entry.owner === owner && entry.result?.status === 'approved' };
 }
