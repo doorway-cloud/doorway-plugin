@@ -11,7 +11,8 @@ const lineList = { type: 'array', maxItems: 16, items: { type: 'string', minLeng
 export const reviewInput = {
   review: {
     type: 'object', additionalProperties: false,
-    description: 'Only on a direct deployment request, after inspection. Open the sole interactive approval for the exact plan. Never ask again in chat.',
+    description: 'Only on a direct deployment request, after inspection. Open the sole ' +
+      (HOST.browserReview ? 'browser' : 'interactive') + ' approval for the exact plan. Never ask again in chat.',
     required: ['kind', 'description', 'changes'],
     properties: {
       kind: { type: 'string', enum: ['create', 'update'] },
@@ -28,6 +29,22 @@ export const reviewInput = {
 const invalid = () => new Error('This plan does not match a verified inspection. Check the app and its current settings first.');
 const missing = () => new CreationError('No matching approved plan. Check the original review and target. Use doorway_inspect with review for a new plan. Never repeat a chat approval.');
 const canceled = () => ({ status: 'canceled', next: 'Stop. Nothing was approved. Do not reopen review unless the owner asks.' });
+// Neither exceptions nor client-provided strings should reach the chat. In particular an
+// opener error can contain the private URL that can make a decision on this review.
+const issues = {
+  browser_unavailable: 'The review couldn’t open. Check that your default browser can open local pages, then ask me to retry.',
+  form_unavailable: 'The chat couldn’t show the review. Reconnect the plugin, then ask me to retry.',
+  timed_out: 'The review expired. Ask me to open a fresh review when you’re ready.',
+  interrupted: 'The review was interrupted. Ask me to retry when you’re ready.',
+  invalid_plan: 'I couldn’t verify the plan. Ask me to check the app and prices again.',
+  invalid_reply: 'I couldn’t verify the review response. Ask me to open a fresh review.',
+  review_unavailable: 'The review failed. Ask me to retry.',
+};
+function failed(reason) {
+  if (!Object.hasOwn(issues, reason)) reason = 'review_unavailable';
+  return { status: 'failed', reason, tell_the_owner: issues[reason] + ' Nothing was deployed.',
+    next: 'Show tell_the_owner and stop. Do not say the owner canceled. Only on their request, inspect again without review before retrying. Never ask for approval in chat.' };
+}
 const unsafe = /[\x00-\x1f\x7f-\x9f\u200b-\u200f\u2028-\u202e\u2066-\u2069]|(?:https?|file|javascript|data):|\]\(/i;
 function line(text, limit = 240) {
   if (typeof text !== 'string' || !text.trim() || text.length > limit || unsafe.test(text)) {
@@ -108,19 +125,23 @@ function form(plan) {
 }
 
 async function ask(plan, ctx, elicit, signal, openedBrowser) {
-  if (elicit) {
+  if (!HOST.browserReview && elicit) {
     const question = form(plan);
     const result = await elicit(question, signal);
     if (result?.action !== 'unsupported') {
-      if (result?.action !== 'accept') return { decision: 'cancel' };
+      if (result?.action === 'decline' || result?.action === 'cancel') return { decision: 'cancel' };
+      if (result?.action === 'failed') return { decision: 'failed', reason: result.reason };
+      if (result?.action !== 'accept') return { decision: 'failed', reason: 'invalid_reply' };
       const value = result.content?.decision;
       if (value === 'Change plan') return { decision: 'change' };
-      return { decision: value === question.requestedSchema.properties.decision.enum[0] ? 'approve' : 'cancel' };
+      if (value === 'Cancel') return { decision: 'cancel' };
+      if (value === question.requestedSchema.properties.decision.enum[0]) return { decision: 'approve' };
+      return { decision: 'failed', reason: 'invalid_reply' };
     }
   }
   // A non-interactive host cannot approve. Never treat a transport failure or
   // dismissing a native form as the user's consent to open another prompt.
-  if (signal.aborted) return { decision: 'cancel' };
+  if (signal.aborted) return { decision: 'failed', reason: 'interrupted' };
   const { reviewWindow } = await import('../approval-window.mjs');
   openedBrowser();
   return reviewWindow(plan, { openUrl: ctx.openUrl, signal, timeoutMs: 300_000 });
@@ -134,12 +155,14 @@ function selected(plan, response) {
       ? 'Inspect the requested domain and review only the revised plan. Do not create or edit yet.'
       : 'Ask only what to change. Review the revised plan before making changes.' };
   }
-  if (response?.decision !== 'approve') return canceled();
+  if (response?.decision === 'cancel') return canceled();
+  if (response?.decision === 'failed') return failed(response.reason);
+  if (response?.decision !== 'approve') return failed('invalid_reply');
   const next = 'The owner approved this plan. Continue now without another approval question. Do not show an app link until health passes.';
   if (plan.kind === 'update') return { status: 'approved', app_id: plan.app_id, url: plan.url, next };
   const domain = plan.url.slice(('https://' + plan.subdomain + '.').length);
   const chosen = price(plan.options, response.size ?? plan.size, response.disk_gb ?? plan.disk_gb);
-  if (!chosen || (response.apps_domain && domain !== response.apps_domain)) return canceled();
+  if (!chosen || (response.apps_domain && domain !== response.apps_domain)) return failed('invalid_reply');
   const create_args = { name: plan.name, subdomain: plan.subdomain, size: chosen.size, disk_gb: chosen.disk_gb,
     ...(domain === APPS_DOMAIN ? {} : { apps_domain: domain }), approved: true };
   return { status: 'approved', create_args, next };
@@ -147,18 +170,18 @@ function selected(plan, response) {
 
 // Wait briefly for the browser so the client can poll past its individual call limit.
 function waitFor(entry, signal) {
-  if (entry.controller.signal.aborted) return Promise.resolve(canceled());
+  if (entry.controller.signal.aborted) return Promise.resolve(failed('interrupted'));
   if (entry.result) return Promise.resolve(entry.result);
-  if (signal?.aborted) return Promise.resolve(canceled());
+  if (signal?.aborted) return Promise.resolve(failed('interrupted'));
   return new Promise(resolve => {
     const finish = value => {
       clearTimeout(timer);
       signal?.removeEventListener('abort', stop);
       resolve(value);
     };
-    const stop = () => { entry.controller.abort(); finish(canceled()); };
+    const stop = () => { entry.controller.abort(); finish(failed('interrupted')); };
     const timer = setTimeout(() => finish({ status: 'pending', review_id: entry.id,
-      next: 'The same review is open. Call doorway_inspect with review_id and the same project_dir to wait. Do not start a new review or ask in chat.' }), 15_000);
+      next: 'Wait for the existing browser review. Call doorway_inspect with review_id and the same project_dir. Do not start a new review or ask in chat.' }), 15_000);
     signal?.addEventListener('abort', stop, { once: true });
     entry.done.then(finish);
   });
@@ -199,7 +222,7 @@ export function reviews(ctx) {
   }
   async function request(args, { elicit, signal } = {}) {
     const root = toolProjectFolder(ctx, args.project_dir);
-    if (signal?.aborted) return canceled();
+    if (signal?.aborted) return failed('interrupted');
     if (args.review_id !== undefined) {
       if (!entry || args.review_id !== entry.id || args.review !== undefined || args.apps_domain !== undefined ||
           root !== entry.root || entry.expires <= Date.now() || current(root) !== entry.snapshot) throw invalid();
@@ -219,7 +242,9 @@ export function reviews(ctx) {
       controller, expires: Date.now() + 30 * 60_000 };
     const browser = Promise.withResolvers();
     item.done = ask(plan, ctx, elicit, controller.signal, browser.resolve).then(answer => {
-      if (entry !== item || controller.signal.aborted || current(root) !== snapshot) return canceled();
+      if (entry !== item || controller.signal.aborted) return failed('interrupted');
+      try { if (current(root) !== snapshot) return failed('invalid_plan'); }
+      catch { return failed('invalid_plan'); }
       const result = selected(plan, answer);
       // An in-window edit and the original request must converge on the same
       // decision. Only the final, explicitly chosen quote can be created.
@@ -228,8 +253,8 @@ export function reviews(ctx) {
         item.identities.add(fingerprint(item, { ...plan, ...price(plan.options, size, disk_gb) }));
       }
       return result;
-    }).catch(canceled).then(result => {
-      if (controller.signal.aborted) result = canceled();
+    }).catch(() => failed('review_unavailable')).then(result => {
+      if (controller.signal.aborted) result = failed('interrupted');
       item.result = result;
       return result;
     });

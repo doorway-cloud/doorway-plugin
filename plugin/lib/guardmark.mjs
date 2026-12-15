@@ -228,6 +228,13 @@ export function markGate(name, fn, { host, paths, needsProjectDir = false, now =
     }
     if (platform === 'win32' && !windows) await loadWindowsChecks();
     const folderOfCall = takeMark({ p: paths(), tool: name, args, maxAgeMs: host.guardMark.maxAgeMs, trustHooks: host.words.trustHooks, now: now(), platform, windows });
+    // The host may keep a deleted workspace in the chat even after the agent changes shell
+    // directories. Login has no project_dir check of its own. Don't open the browser there.
+    if (name === 'doorway_login') {
+      let available = false;
+      try { available = fs.statSync(folderOfCall).isDirectory(); } catch { /* missing or inaccessible */ }
+      if (!available) throw new Error('This chat’s project folder is unavailable. Open the existing app folder in Codex and start a chat there. No sign-in was started.');
+    }
     return callStore.run({ folder: folderOfCall }, () => fn(args, progress, request));
   };
 }

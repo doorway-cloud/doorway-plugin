@@ -4,20 +4,20 @@ import { randomUUID } from 'node:crypto';
 import { within } from './host/limit.mjs';
 
 const object = v => v !== null && typeof v === 'object' && !Array.isArray(v);
-const cancel = () => ({ action: 'cancel' });
+const failure = reason => ({ action: 'failed', reason });
 
 function answer(msg) {
-  if (msg.jsonrpc !== '2.0') return cancel();
+  if (msg.jsonrpc !== '2.0') return failure('invalid_reply');
   // Only "method not found" means the client didn't display the question. A decline,
   // an invalid reply or another error never gives us permission to ask a second way.
   if ('error' in msg) {
     return !('result' in msg) && msg.error?.code === -32601 && typeof msg.error.message === 'string'
-      ? { action: 'unsupported' } : cancel();
+      ? { action: 'unsupported' } : failure('form_unavailable');
   }
   const { action, content } = msg.result ?? {};
-  if (action === 'decline') return { action };
+  if (action === 'decline' || action === 'cancel') return { action };
   // The tool validates the decision against the exact choices it offered.
-  return action === 'accept' && object(content) ? { action, content } : cancel();
+  return action === 'accept' && object(content) ? { action, content } : failure('invalid_reply');
 }
 
 export function formRequests(send) {
@@ -26,7 +26,7 @@ export function formRequests(send) {
 
   function elicit({ message, requestedSchema }, signal) {
     const ms = within(45000);   // Leave the tool time to return before the host's deadline.
-    if (signal.aborted || !ms) return Promise.resolve(cancel());
+    if (signal.aborted || !ms) return Promise.resolve(failure(signal.aborted ? 'interrupted' : 'timed_out'));
     const id = 'plan-' + randomUUID();
     const params = { message, requestedSchema };
     if (explicitMode) params.mode = 'form';
@@ -38,7 +38,7 @@ export function formRequests(send) {
         resolve(result);
       };
       const stop = () => {
-        finish(cancel());
+        finish(failure(signal.aborted ? 'interrupted' : 'timed_out'));
         send({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: id } });
       };
       const timer = setTimeout(stop, ms);

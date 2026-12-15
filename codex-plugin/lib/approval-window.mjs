@@ -1,10 +1,10 @@
-// One local plan review for an interactive client without native forms. Nothing in this module creates an app.
+// One local plan review for Codex and clients without native forms. Nothing in this module creates an app.
 // The browser receives only public plan fields. Choices posted back are indices, never prices or project paths.
 import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
 import { DISPLAY_NAME } from './constants.mjs';
 
-const cancel = () => ({ decision: 'cancel' });
+const failure = reason => ({ decision: 'failed', reason });
 
 function view(plan) {
   const { kind, name, description, folder, visibility, changes, warnings } = plan;
@@ -39,10 +39,12 @@ function decision(data, body) {
 }
 
 export async function reviewWindow(plan, { openUrl, signal, timeoutMs = 300_000 } = {}) {
-  if (signal?.aborted || typeof openUrl !== 'function' || !Number.isFinite(timeoutMs) || timeoutMs <= 0) return cancel();
+  if (signal?.aborted) return failure('interrupted');
+  if (typeof openUrl !== 'function') return failure('browser_unavailable');
+  if (!Number.isFinite(timeoutMs) || timeoutMs <= 0) return failure('timed_out');
   let data;
-  try { data = view(plan); } catch { return cancel(); }
-  if (!data) return cancel();
+  try { data = view(plan); } catch { return failure('invalid_plan'); }
+  if (!data) return failure('invalid_plan');
   const path = '/review/' + randomBytes(32).toString('hex');
   const csrf = randomBytes(32).toString('hex');
   const expires = Date.now() + timeoutMs;
@@ -78,7 +80,8 @@ export async function reviewWindow(plan, { openUrl, signal, timeoutMs = 300_000 
         finish(answer);
       });
     });
-    const stop = () => finish(cancel());
+    const stop = () => finish(failure('interrupted'));
+    const unavailable = () => finish(failure('browser_unavailable'));
     function finish(answer) {
       if (done) return;
       done = true;
@@ -88,14 +91,14 @@ export async function reviewWindow(plan, { openUrl, signal, timeoutMs = 300_000 
       server.closeAllConnections();
       resolve(answer);
     }
-    const timer = setTimeout(stop, timeoutMs);
+    const timer = setTimeout(() => finish(failure('timed_out')), timeoutMs);
     signal?.addEventListener('abort', stop, { once: true });
-    server.on('error', stop);
+    server.on('error', unavailable);
     server.listen(0, '127.0.0.1', () => {
       if (done) return server.close();
       host = '127.0.0.1:' + server.address().port;
       // The path is private to this browser. Never propagate opener errors (they can include the URL).
-      Promise.resolve().then(() => openUrl('http://' + host + path)).catch(stop);
+      Promise.resolve().then(() => openUrl('http://' + host + path)).catch(unavailable);
     });
   });
 }

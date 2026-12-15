@@ -8,13 +8,13 @@ During the beta, invited owners aged 18 or older can deploy up to three apps for
 
 ## Deploy your first app
 
-Go back to the chat where you built your app and paste this request.
+Start in the chat where your app works. If the folder moved, open its existing folder and start a chat there. Paste this request.
 
 > Deploy this app using kottoncloud.ai
 
 Review the installation request. The KottonCloud plugin checks commands and file actions across projects in this tool to help protect passwords and API keys. You’ll approve the deployment plan separately.
 
-If Codex asks for permission, select **Review hooks** beside the message box. Review **KottonCloud** and choose **Trust** only if you agree. In Terminal, use `/hooks`. A chat reply cannot approve this check.
+If Codex asks you to trust the safety check, use **Review hooks** if shown or open **Settings → Hooks** in Codex. Review **KottonCloud** and choose **Trust** only if you agree. In Terminal, use `/hooks`. A chat reply cannot approve this check.
 
 If your chat can’t find KottonCloud, send it the [setup guide](https://kottoncloud.ai/llms.txt).
 
@@ -23,8 +23,8 @@ You’ll need Git, Node.js 22 or later even for Python apps, and either Claude C
 ## Sign in and approve your Mac
 
 1. Choose your invited Google account. If asked, click **Create passkey**. Choose **Save passkey** in the **app.doorway.cloud** window. Use Touch ID or your Mac password when asked. Save the passkey in a password manager that syncs. If you save it only on this device, add a second passkey in the dashboard before creating an app.
-2. On **app.kottoncloud.ai**, match the Mac name and fingerprint to your chat. If they differ, stop. Paste the code with ⌘V if the plugin copied it, or enter the code from your chat. Approve within 10 minutes. Never share your code or approval link.
-3. Return to the chat. If it’s waiting for a reply, say `approved` after the browser confirms approval.
+2. On **app.kottoncloud.ai**, match the Mac name and fingerprint to your chat. If they differ, stop. Copy or type the code from the last chat message into that page. The plugin leaves your clipboard alone. Approve within 10 minutes. Never share your code or approval link.
+3. After the browser confirms approval, reply `approved` in the same Codex chat. Claude Code usually continues automatically. If it’s still waiting, reply `approved`.
 
 ## Choose an app address
 
@@ -34,13 +34,13 @@ An app name is reserved across all three domains. Only the address you choose se
 
 ## Approve or change the plan
 
-Claude Code and Codex show one review for the deployment. If your tool can’t show the form, it opens a one-time page on your Mac. The browser review expires after five minutes.
+Codex opens one review in your browser. Claude Code shows the review in chat when supported, otherwise in your browser. A browser review expires after five minutes.
 
 Check the app, folder, address and who can open it. For a new app, check the server size, memory, storage and cost. Review any proposed file changes and save a copy of your work.
 
 - **Approve and deploy** creates the new app. **Approve update** keeps your existing address, server and access settings.
 - **Change plan** lets you request changes before you decide. Review the revised plan.
-- **Cancel** stops deployment. Closing the review or letting it expire leaves the plan unapproved.
+- **Cancel** stops deployment. Closing the review or letting it expire leaves the plan unapproved. If the review fails, follow the recovery step in chat and ask to retry when ready.
 
 Use the review to approve. A reply in chat can’t approve the plan. Claude Code may propose settings to protect passwords and keys across projects. Your coding tool may still ask for permission to edit files or upload code.
 

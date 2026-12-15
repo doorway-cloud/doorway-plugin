@@ -157,7 +157,7 @@ async function post(base, path, body, host = HOST) {
 // The code the owner types on the page, or null when it is missing or not in the format.
 export const confirmCodeOf = data => (typeof data?.confirm_code === 'string' && CONFIRM_CODE_RE.test(data.confirm_code) ? data.confirm_code : null);
 
-// Step 1. Returns {loginId, approveUrl, confirmCode}. Stops if the backend saw a different key.
+// Step 1. Returns {loginId, approveUrl, confirmCode, expiresIn}. Stops if the backend saw a different key.
 export async function start({ base = API_BASE, deviceName, publicKey, fingerprint, challenge, redirectUri, state, host = HOST }) {
   const data = await post(base, ENDPOINTS.start, {
     device_name: deviceName, ssh_public_key: publicKey,
@@ -168,7 +168,9 @@ export async function start({ base = API_BASE, deviceName, publicKey, fingerprin
   // Only ever open a page on Doorway's own host, whatever the response says.
   const approveUrl = new URL(ENDPOINTS.approve, base);
   approveUrl.searchParams.set('login', data.login_id);
-  return { loginId: data.login_id, approveUrl: approveUrl.toString(), confirmCode: confirmCodeOf(data) };
+  // Restore a missed sign-in message only while both the service and this listener say it is valid.
+  const expiresIn = Number.isFinite(data.expires_in) ? Math.min(data.expires_in, FLOW_SECONDS) : 0;
+  return { loginId: data.login_id, approveUrl: approveUrl.toString(), confirmCode: confirmCodeOf(data), expiresIn };
 }
 
 // Step 4. Returns {saved, vmsFailed}. saved is all the keychain keeps: {credential, expires_at, user_id, email}.
