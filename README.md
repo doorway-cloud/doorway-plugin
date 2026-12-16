@@ -1,14 +1,23 @@
 # KottonCloud for Claude Code and Codex
 
-Deploy a Node.js or Python web app from your Mac. New apps start private. You choose who can sign in.
+Deploy a Node.js or Python web app directly from Claude Code or Codex on your Mac. [KottonCloud](https://kottoncloud.ai/) runs your app on its own server, so it stays online when you close your laptop.
 
-[Check my access](https://app.kottoncloud.ai/start) · [Start guide](https://kottoncloud.ai/start/) · [Dashboard](https://app.kottoncloud.ai/dashboard) · [Help](https://kottoncloud.ai/help/)
+**New apps start private.** Invite people by email and share the link. They sign in with Google, and you can remove their access later.
 
-During the beta, invited owners aged 18 or older can deploy up to three apps for free. Sign in with your invited Google account. The plan shows what you pay today and an estimated monthly cost.
+[Get started](https://kottoncloud.ai/start/?utm_source=github&utm_medium=referral&utm_campaign=github-readme) · [Docs](https://kottoncloud.ai/help/) · [Dashboard](https://app.kottoncloud.ai/dashboard) · [Install manually](#manual-installation) · [Update](#update)
+
+**Invite-only beta.** Owners must be 18 or older and can [host up to three apps for free](https://kottoncloud.ai/pricing). [Check your access](https://app.kottoncloud.ai/start) or [join the waitlist](https://kottoncloud.ai/?utm_source=github&utm_medium=referral&utm_campaign=github-readme#join).
+
+## Try a sample app
+
+- [Share a Claude Code app privately](https://kottoncloud.ai/guides/share-claude-code-app-privately/?utm_source=github&utm_medium=referral&utm_campaign=github-readme). Deploy Club Roster, invite a guest and check that they can update attendance from their phone.
+- [Deploy a Codex app without GitHub](https://kottoncloud.ai/guides/deploy-codex-app-without-github/?utm_source=github&utm_medium=referral&utm_campaign=github-readme). Publish Split Tab, a bill splitter, then change the app and deploy again at the same URL.
 
 ## Deploy your first app
 
-Start in the chat where your app works. A single app in a subfolder works too. If the folder moved, open the existing folder. Paste this request.
+Use Claude Code 2.1.295+ or an interactive Codex chat in the ChatGPT app. The plugin requires Git and Node.js 22 or later on your Mac, even for Python apps. You don’t need a GitHub account or a remote repository.
+
+Open the chat where your app works. A single app in a subfolder works too. If the folder moved, open the existing folder. Paste this request.
 
 > Deploy this app using kottoncloud.ai
 
@@ -17,8 +26,6 @@ Review the installation request. The KottonCloud plugin checks commands and file
 If Codex asks you to trust the safety check, use **Review hooks** if shown or open **Settings → Hooks** in Codex. Review **KottonCloud** and choose **Trust** only if you agree. In Terminal, use `/hooks`. A chat reply cannot approve this check.
 
 In Codex you can use the prompt without an @ mention. If the plugin is installed but unavailable, choose **Continue deployment** if offered or start one new chat in the same folder. In Claude Code, try `/reload-plugins` once. If setup still fails, use the [setup guide](https://kottoncloud.ai/llms.txt).
-
-You’ll need Git, Node.js 22 or later even for Python apps, and either Claude Code 2.1.295 or later or interactive Codex in the ChatGPT app. You don’t need a GitHub account.
 
 ## Sign in and approve your Mac
 
@@ -38,7 +45,7 @@ KottonCloud checks your account, address and price before asking you to create a
 
 Codex opens one review in your browser. Claude Code shows the review in chat when supported, otherwise in your browser. A browser review expires after five minutes.
 
-Check the app, folder, address and who can open it. For a new app, check the server size, memory, storage and cost. Review any proposed file changes and save a copy of your work.
+Check the app, folder, address and who can open it. For a new app, check the server size, memory and storage. The plan shows what you pay today and an estimated monthly cost. Review any proposed file changes and save a copy of your work.
 
 - **Approve and deploy** creates the new app. **Approve update** keeps your existing address, server and access settings.
 - **Change plan** lets you request changes before you decide. Review the revised plan.
