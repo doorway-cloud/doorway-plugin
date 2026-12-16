@@ -29,7 +29,7 @@ In Codex you can use the prompt without an @ mention. If the plugin is installed
 
 ## Sign in and approve your Mac
 
-1. Choose your invited Google account. If asked, click **Create passkey**. Choose **Save passkey** in the **app.doorway.cloud** window. Use Touch ID or your Mac password when asked. Save the passkey in a password manager that syncs. If you save it only on this device, add a second passkey in the dashboard before creating an app.
+1. Sign in at **app.kottoncloud.ai** with your invited Google account. If asked, choose **Create passkey** and follow the prompt to save it in a password manager that syncs. Use Touch ID or your Mac password if asked. If you save it only on this device, add a second passkey in the dashboard before creating an app.
 2. On **app.kottoncloud.ai**, match the Mac name and fingerprint to your chat. If they differ, stop. Copy or type the code from the last chat message into that page. The plugin leaves your clipboard alone. Approve within 10 minutes. Never share your code or approval link.
 3. When the browser says **You’re signed in**, reply `approved` in the same Codex chat. Claude Code usually continues automatically. If it’s still waiting, reply `approved`.
 
@@ -110,7 +110,7 @@ Removing the plugin leaves your KottonCloud sign-in, key and settings on your Ma
 ## Safety
 
 - Review and launch pages open locally at `127.0.0.1`. Use them only for deployments you started. Never share those page addresses. Share the app link instead.
-- Approve only sign-ins you started. Use **app.kottoncloud.ai** for the dashboard and Mac approval. The passkey window stays on **app.doorway.cloud** so existing passkeys keep working.
+- Approve only sign-ins you started at **app.kottoncloud.ai**. If your passkey was saved for **app.doorway.cloud**, KottonCloud opens that window to use it. Keep your existing passkey. Enter your sign-in code only at **app.kottoncloud.ai**.
 - The plugin checks commands and file actions in every project in the tool where you install it. It can block actions that would expose private keys or passwords. In Claude Code it also lets routine plugin tools run without asking every time.
 - In Codex the check works only after you trust it. Codex may still allow file access if a check fails. Keep permission prompts enabled, review what you approve and avoid permanent approvals.
 - Claude Code checks for a pending sign-in at the end of each turn. The plugin stores sign-in information in your Mac’s keychain and keeps a private connection key and settings outside your project.
