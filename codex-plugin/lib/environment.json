@@ -1,6 +1,6 @@
 {
   "environment": "production",
-  "version": "0.15.0",
+  "version": "0.15.1",
   "api_base": "https://app.kottoncloud.ai",
   "identity_issuer": "https://signin.kottoncloud.ai",
   "apps_domain": "mykotton.live",

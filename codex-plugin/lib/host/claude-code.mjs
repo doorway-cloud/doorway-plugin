@@ -239,6 +239,10 @@ export const CLAUDE_CODE = Object.freeze({
   // (lib/signin-wait.mjs) only where this is true. No other package registers that hook.
   continuesAfterApproval: true,
   words: Object.freeze({
+    downNext: 'Tell the owner tell_the_owner in one line. To diagnose the issue, read the end of the web log with doorway_run and step: "log". ' +
+      'Get approval for a revised fix before another upload or restart. The dashboard shows down until the next good check.',
+    runSteps: 'deploy (run deploy.sh), restart (start the processes in the Procfile), health (check the app), log (read recent lines for a process), ' +
+      'set_aside (list files saved by doorway_sync in trash.folder) or make_readable (give the group read access to one file below /srv/app/source).',
     projectDirDefault: 'Defaults to the Claude Code project folder.',
     // The sentence the AI adds after the sign-in code before it ends its turn (tools/login.mjs). The background Stop hook
     // wakes the session after the approval, and the prompt stays free meanwhile; if it does not (a message of the owner's
@@ -252,14 +256,9 @@ export const CLAUDE_CODE = Object.freeze({
       'In every case, never open, read or edit the Claude Code settings file yourself.',
     addDenyRules: 'true only after the owner said yes, in this session, to the plan or the redeploy question that named deny_rules.in_the_plan, and did not turn the rules down: first adds the missing safety rules to the owner\'s Claude Code user settings, then signs in as usual.',
   }),
-  // Claude Code's own shell runs on this computer, with its network, so the AI can run the deploy's rsync and ssh
-  // commands itself (doorway_status's deploy_with: "commands"). An AI tool whose shell can't reach the server says
-  // false here, and its deploys use doorway_sync and doorway_run.
+  // Claude Code has a local shell, but deploys through doorway_sync and doorway_run
+  // on every system. The guard still asks for the copy (hooks/adapters/claude-code.mjs).
   shellReachesServer: true,
-  // Its deploys copy and run the server steps with doorway_sync and doorway_run (deploy_with: "tools"), on every
-  // system: the guard allows those tools' calls without a question but keeps one for doorway_sync
-  // (hooks/adapters/claude-code.mjs STILL_ASKS), where the rsync and ssh commands each asked. Its shell keeps the
-  // ssh lines in doorway_status's result (shellReachesServer above).
   deploysWithTools: true,
   // Does this package give the owner the plugin's command in a terminal? Yes: Claude Code puts the plugin's bin/ on
   // its shell's PATH, and setup links the command into the owner's own terminal (setup.mjs). A sentence that says

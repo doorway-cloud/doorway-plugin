@@ -1,7 +1,7 @@
 // cli-plugin/plugin/lib/tools/run.mjs
 // doorway_run: the engine runs one of a fixed list of server steps on a ready app's VM itself (run/steps.mjs): the
 // deploy script, the restart, the health check, the end of a log, the list of what a copy set aside, and making one
-// file readable for the app. For AI tools whose own shell cannot reach the server; doorway_status's deploy_with
+// file readable for the app. For tool-based deployments. The deploy_with value from doorway_status
 // says when the deploy steps use it. No text from the AI becomes part of a command line: only a step's name and its
 // few checked words.
 //
@@ -33,10 +33,14 @@ const ARGS = ['subdomain', 'app_id', 'step', 'lines', 'process', 'trash', 'file'
 
 export const UNKNOWN_JOB = 'Doorway could not confirm that step. Check the original app and release. Do not repeat a deploy or restart without verifying the result and getting approval.';
 
+const RUN_STEPS = HOST.words.runSteps ||
+  `deploy (${STEPS.deploy.command()}), restart (${STEPS.restart.command()}), health (${STEPS.health.command()}), ` +
+  `log (tail -n <lines> ${VM_LOGS_DIR}/<process>.log), set_aside (ls -A <trash>, the trash.folder doorway_sync returned) ` +
+  `or make_readable (chmod g+r on one file below ${VM_SOURCE_DIR}).`;
+
 export const RUN = { name: TOOL_NAMES[6], title: 'Run a deploy step on an app\'s VM',
-  description: `Run one fixed step on a ready app's VM, with Doorway's own SSH settings: deploy (${STEPS.deploy.command()}), restart (${STEPS.restart.command()}), ` +
-    `health (${STEPS.health.command()}), log (tail -n <lines> ${VM_LOGS_DIR}/<process>.log), set_aside (ls -A <trash>, the trash.folder doorway_sync returned) ` +
-    `or make_readable (chmod g+r on one file below ${VM_SOURCE_DIR}). Returns the exit status and the output (its last 8,000 characters). It takes no command. ` +
+  description: `Run one fixed step on a ready app's VM, with Doorway's own SSH settings: ${RUN_STEPS} ` +
+    'Returns the exit status and the output (its last 8,000 characters). It takes no command. ' +
     'The app must be ready (doorway_status). A step can take minutes: a call waits up to wait_seconds; while it runs the result has running: true and a job, ' +
     'and doorway_run with just that job waits for it again. One step per app at a time, and none while doorway_sync copies to that app.',
   inputSchema: schema({ ...target,

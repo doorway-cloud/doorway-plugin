@@ -68,7 +68,7 @@ function healthOf(app) {
   return { health, down: {
     tell_the_owner: `The app is down${since ? ` since ${since}` : ''}: its /health hasn't answered ${BRAND}'s checks ` +
       `(${health.failures} failed in a row, once a minute). ${BRAND} emailed the owner, and emails again when it's back.`,
-    next: 'Tell the owner tell_the_owner in one line. Read the end of the log (/srv/app/logs/web.log), fix the cause, ' +
+    next: HOST.words.downNext || 'Tell the owner tell_the_owner in one line. Read the end of the log (/srv/app/logs/web.log), fix the cause, ' +
       'then sync, deploy and restart again. The dashboard shows down until the next good check.' } };
 }
 
@@ -81,9 +81,9 @@ export function deployWith({ host = HOST, programs = PLATFORM.programs } = {}) {
 }
 
 // What doorway_status says it returns once ready, for a layer without words of its own (Claude Code): with
-// deploysWithTools, deploy_with "tools" and no rsync command (readyResult below); else the rsync command, as before.
+// deploysWithTools, the engine handles the connection and returns no shell instructions.
 const READY_WORDS = HOST.deploysWithTools
-  ? `When ready it writes ${SSH_CONFIG_SHOWN} and ${KNOWN_HOSTS_SHOWN}, checks that SSH logs in, and returns deploy_with: "tools" (copy with doorway_sync and run the server steps with doorway_run), the ssh alias, the app URL, the dashboard URL and the identity note settings.`
+  ? `When ready it writes ${SSH_CONFIG_SHOWN} and ${KNOWN_HOSTS_SHOWN}, checks that SSH logs in, and returns deploy_with: "tools" (copy with doorway_sync and run the server steps with doorway_run), the app URL, the dashboard URL and the identity note settings.`
   : `When ready it writes ${SSH_CONFIG_SHOWN} and ${KNOWN_HOSTS_SHOWN}, checks that SSH logs in, and returns the ssh alias, the rsync command with a new trash folder for this one sync, the app URL, the dashboard URL and the identity note settings.`;
 
 export const STATUS = { name: TOOL_NAMES[3], title: 'App and VM status',
@@ -97,33 +97,34 @@ export function statusTool(ctx) {
   const { paths, sshCheck, sleep, now, api, prices, table, tellMove } = ctx;
   const statusLookup = () => api.me().then(me => ({ ...recoveryOf(me), ...updateNotice(me) }), () => ({}));
 
-  function readyResult(app, entry) {
-    const audience = new URL(app.url).host;
+  // A shell on the client does not imply that it needs connection details. Only build
+  // commands for a client that will run them. The tools take the app target directly.
+  function deploymentDetails(way, entry) {
+    const vm = { source: VM_SOURCE_DIR, data: VM_DATA_DIR };
+    if (way !== 'commands') return { vm };
+
     const when = now();             // one timestamp for the command and the folder it names
     const trash = trashFolder(when);
+    return {
+      ssh_alias: alias(entry.subdomain), ssh: sshCommand(entry.subdomain), rsync: rsyncCommand(entry.subdomain, when),
+      trash: { folder: trash, set_aside: `ls -A ${trash}`, kept: TRASH_KEPT,
+        note: 'What this rsync replaces or removes on the VM goes to this folder. Use the command for one sync only: call doorway_status again before the next one.' },
+      vm: { ...vm, deploy: `cd ${VM_SOURCE_DIR} && bash deploy.sh`, restart: VM_RESTART, health: VM_HEALTH, logs: '/srv/app/logs/<line>.log' },
+    };
+  }
+
+  function readyResult(app, entry) {
+    const audience = new URL(app.url).host;
     const way = deployWith({ host: ctx.host || HOST, programs: ctx.programs || PLATFORM.programs });
-    const result = {
+    return {
       ready: true,
       app: { app_id: app.app_id, name: app.name, subdomain: app.subdomain, status: app.status, ...visibility(app), ...sizeOf(app, table()) },
       ...healthOf(app),
       url: app.url, dashboard_url: dashboardFor(app.app_id),
-      ssh_alias: alias(entry.subdomain), ssh: sshCommand(entry.subdomain), rsync: rsyncCommand(entry.subdomain, when),
-      trash: { folder: trash, set_aside: `ls -A ${trash}`, kept: TRASH_KEPT,
-        note: 'What this rsync replaces or removes on the VM goes to this folder. Use the command for one sync only: call doorway_status again before the next one.' },
-      vm: { source: VM_SOURCE_DIR, data: VM_DATA_DIR, deploy: `cd ${VM_SOURCE_DIR} && bash deploy.sh`, restart: VM_RESTART, health: VM_HEALTH, logs: '/srv/app/logs/<line>.log' },
+      ...deploymentDetails(way, entry),
       identity_note: { header: IDENTITY_HEADER, issuer: IDENTITY_ISSUER, audience, jwks_url: `https://${audience}/__doorway/jwks.json` },
+      deploy_with: way,
     };
-    // The tools path has no rsync command and no trash folder for it: doorway_sync makes its own for each copy.
-    if (way === 'tools') { delete result.rsync; delete result.trash; }
-    // Where the AI tool's own shell can't reach the server, the rest of the shell text goes too (no ssh command or alias,
-    // no deploy, restart or health command, no log path): doorway_sync and doorway_run take the subdomain and know them,
-    // and the skill reads only deploy_with and identity_note here. Of vm, the two folders the app is built around stay.
-    // A Claude Code without rsync still has a shell that reaches the server, so it keeps them.
-    if (way === 'tools' && (ctx.host || HOST)?.shellReachesServer === false) {
-      delete result.ssh; delete result.ssh_alias;
-      result.vm = { source: result.vm.source, data: result.vm.data };
-    }
-    return { ...result, deploy_with: way };
   }
 
   async function doorway_status(args = {}, progress = () => {}) {
