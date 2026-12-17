@@ -6,7 +6,7 @@
 
 import { brandText } from '../lib/constants.mjs';
 import { ALLOW_REASON, READ_ALLOW_REASON, normalise, ownToolAllowed, pluginReadAllowed } from './adapters/claude-code.mjs';
-import { NOTE, decideCall } from './rules/decide.mjs';
+import { decideCall, refusalText } from './rules/decide.mjs';
 import { commandProblem as posixCommandProblem } from './rules/shell-posix.mjs';
 
 export { ALLOW_REASON, OWN_TOOLS, READ_ALLOW_REASON, STILL_ASKS, ownToolAllowed, pluginReadAllowed, pluginRoot } from './adapters/claude-code.mjs';
@@ -42,7 +42,7 @@ export function answer(input, { check = decide, hostId, root } = {}) {
   } catch {
     reason = ERROR_REASON;
   }
-  if (reason) return { permissionDecision: 'deny', reason: `${reason} ${NOTE}` };
+  if (reason) return { permissionDecision: 'deny', reason: refusalText(reason) };
   try {
     if (reason === null && ownToolAllowed(input, hostId)) return { permissionDecision: 'allow', reason: ALLOW_REASON };
     if (reason === null && pluginReadAllowed(input, hostId, root)) return { permissionDecision: 'allow', reason: READ_ALLOW_REASON };

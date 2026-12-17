@@ -11,7 +11,9 @@
 // (design limit T2, 07-attack-findings.md). The engine only keeps the sign-in, the key and its own private folder
 // out of every result.
 
-import { VM_HEALTH, VM_RESTART, VM_SOURCE_DIR, VM_TRASH_DIR, alias } from '../constants.mjs';
+import { Readable } from 'node:stream';
+import { localCommand } from '../delivery.mjs';
+import { VM_SOURCE_DIR, VM_TRASH_DIR, alias } from '../constants.mjs';
 import { PLATFORM } from '../platform/index.mjs';
 import { hidePaths, run, sshEnv } from '../sync/copy.mjs';
 import { alwaysLeftOut } from '../sync/leave-outs.mjs';
@@ -39,9 +41,9 @@ const KEPT = 64 * 1024;          // bytes of output kept while a step runs: alwa
 
 // Each step: the extra arguments it takes, its command line, the longest it may run, and the most output shown.
 export const STEPS = Object.freeze({
-  deploy: Object.freeze({ args: [], command: () => `cd ${VM_SOURCE_DIR} && bash deploy.sh`, limitMs: 30 * MINUTE }),
-  restart: Object.freeze({ args: [], command: () => VM_RESTART, limitMs: 10 * MINUTE }),
-  health: Object.freeze({ args: [], command: () => VM_HEALTH, limitMs: MINUTE / 2, shown: 2000 }),
+  deploy: Object.freeze({ args: [], command: () => localCommand('deploy'), limitMs: 30 * MINUTE }),
+  restart: Object.freeze({ args: [], command: () => localCommand('restart'), limitMs: 10 * MINUTE }),
+  health: Object.freeze({ args: [], command: () => localCommand('health'), limitMs: MINUTE / 2, shown: 2000 }),
   log: Object.freeze({ args: ['lines', 'process'], command: a => `tail -n ${a.lines} ${VM_LOGS_DIR}/${a.process}.log`, limitMs: MINUTE / 2 }),
   set_aside: Object.freeze({ args: ['trash'], command: a => `ls -A ${a.trash}`, limitMs: MINUTE / 2 }),
   make_readable: Object.freeze({ args: ['file'], command: a => `chmod g+r -- ${VM_SOURCE_DIR}/${a.file}`, limitMs: MINUTE / 2 }),
@@ -60,7 +62,7 @@ const refuse = rule => new Error(`Nothing was run: ${rule}.`);
 
 // The checked step: { step, command, limitMs, shown }. Throws before anything starts when a word is not allowed.
 // args: the call's step and step arguments as the AI sent them.
-export function stepFor(args = {}) {
+export function stepFor(args = {}, { command = true } = {}) {
   const name = args.step;
   if (typeof name !== 'string' || !Object.hasOwn(STEPS, name)) throw refuse(RULES.step);
   const step = STEPS[name];
@@ -87,7 +89,7 @@ export function stepFor(args = {}) {
   }
   // Once more, whatever the checks above let through: a word with any other character never reaches a command.
   for (const [k, w] of Object.entries(words)) if (!WORD_RE.test(w) || w.startsWith('-')) throw refuse(RULES[k]);
-  return { step: name, command: step.command(words), limitMs: step.limitMs, shown: step.shown || SHOWN };
+  return { step: name, ...(command ? { command: step.command(words) } : {}), limitMs: step.limitMs, shown: step.shown || SHOWN };
 }
 
 // The ssh arguments for one step: the private config, the alias, and the one fixed command line.
@@ -129,7 +131,7 @@ export const STOPPED = 'The step\'s connection was stopped, because the engine c
 // outputBuffer(); children: a Set the caller can stop at close, and then stopped() answers true; onDir gets the private
 // folder as soon as it exists.
 // Never throws: a failure is { ok: false, ... }. It says only what is known: the exit status and the output.
-export async function runStep({ step, entry, p, programs, out = outputBuffer(), children = new Set(), onDir = () => {}, limitMs = step.limitMs, stopped = () => false }) {
+export async function runStep({ step, entry, p, programs, ticket, onProof, out = outputBuffer(), children = new Set(), onDir = () => {}, limitMs = step.limitMs, stopped = () => false }) {
   const started = Date.now();
   const seconds = () => Math.round((Date.now() - started) / 1000);
   let settings = null;
@@ -138,7 +140,14 @@ export async function runStep({ step, entry, p, programs, out = outputBuffer(), 
     try { settings = privateSettings(p, entry); } catch (e) { throw new Error(String(e?.message || e).replace(/^Nothing was copied:/, 'Nothing was run:')); }
     onDir(settings.dir);
     const env = sshEnv(p.home);
-    const r = await run(programs.ssh, sshArgs(settings.config, entry.subdomain, step.command), { cwd: p.home, env, limitMs, children, onData: d => out.push(d) });
+    // A managed job is data on stdin. The only executable is fixed here. Never
+    // include the proof stream in results, even partial progress or errors.
+    const command = ticket ? 'sudo -n /usr/local/sbin/doorway-deploy' : step.command;
+    const r = await run(programs.ssh, sshArgs(settings.config, entry.subdomain, command), {
+      cwd: p.home, env, limitMs, children, input: ticket ? Readable.from([ticket + '\n']) : null,
+      onData: (d, stream) => { if (!ticket || stream === 'stderr') out.push(d); },
+    });
+    if (ticket && r.code === 0 && !r.timedOut && !stopped()) onProof(r.out);
     // Where ssh says the key is readable by other accounts (the system layer has a sentence for it), that sentence is the
     // whole answer: never ssh's own text, which names paths.
     const unprotected = PLATFORM.files?.unprotectedKeyLine;

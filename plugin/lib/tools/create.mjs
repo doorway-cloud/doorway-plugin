@@ -46,7 +46,7 @@ const sentence = text => (/[.!?]$/.test(text) ? text : `${text}.`);
 export const CREATE = { name: TOOL_NAMES[2], title: 'Create the Doorway app',
   description: 'Create the app and launch its VM, with the size and data disk the owner approved. ' + (HOST.planReview ? 'Use create_args from the approved interactive review. Never ask for that approval again.' : 'Call only after the owner approved the plan in this conversation, with approved: true.') + ' Returns the app URL, its size, memory_gib, disk_gb and monthly cost; then call doorway_status until ready. Size and disk changes later happen on the dashboard, under Change size: no tool here changes them. An owner still on Doorway\'s waitlist gets an error that says so: tell them, and don\'t retry.',
   inputSchema: schema({ name: { type: 'string', minLength: 1, maxLength: 60 }, subdomain: { type: 'string', pattern: SUBDOMAIN_RE.source },
-    size: { type: 'string', enum: Object.keys(SIZES) },
+    size: { type: 'string', enum: [...SIZES] },
     disk_gb: { type: 'integer', enum: DISK_SIZES, description: 'GB of data disk for /srv/app: 20 (the default), 50 or 100. It can grow later on the dashboard, never shrink.' },
     approved: { type: 'boolean', description: 'True only after the owner said yes to the plan.' }, ...domainInput }, ['name', 'subdomain', 'size', 'approved']),
   annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
@@ -63,7 +63,7 @@ export function createTool(ctx) {
     if (approved !== true) throw new Error(ctx.review ? 'Use the approved create_args from the interactive review without asking again.' : 'Show the owner the plan and wait for an explicit yes before creating the app.');
     if (typeof name !== 'string' || !/^[^\x00-\x1f]{1,60}$/.test(name.trim())) throw new Error('name must be 1 to 60 characters');
     if (!SUBDOMAIN_RE.test(String(subdomain))) throw new Error('subdomain must be 3 to 32 lowercase letters, digits and single hyphens, starting with a letter');
-    if (!Object.hasOwn(SIZES, size)) throw new Error('size must be small, medium or large');
+    if (!SIZES.includes(size)) throw new Error('size must be small, medium or large');
     if (!Number.isInteger(disk_gb) || !DISK_SIZES.includes(disk_gb)) throw new Error('disk_gb must be 20, 50 or 100');
     const domain = appsDomain(apps_domain);
     if (domain !== (ctx.inspectedDomain ?? APPS_DOMAIN)) {
@@ -109,7 +109,7 @@ export function createTool(ctx) {
         throw new Error(`${sentence(e.said || fallback)} ${ask}`);
       }
       if (e instanceof ApiError && e.status === 409) throw new Error(`That subdomain is taken or not allowed (${e.code}). Suggest another and ask the owner.`);
-      if (e instanceof ApiError && e.code === 'no_capacity') throw new Error('AWS has no room for a new VM right now. Tell the owner and try again later.');
+      if (e instanceof ApiError && e.code === 'no_capacity') throw new Error('No capacity for a new server right now. Tell the owner and try again later.');
       // retried false: the call had no time left for the second request (host/limit.mjs).
       if (!(e instanceof ApiError) || e.status >= 500) throw new Error(`${BRAND} couldn't confirm creation (${whyUnfinished(e)})${e.retried === false ? '' : ', even on a second try'}. Check the original app on the dashboard. Do not upload files or create another app. Only retry the same approved plan.`);
       throw e;

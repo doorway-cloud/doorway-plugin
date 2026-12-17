@@ -1,6 +1,6 @@
 {
   "name": "kottoncloud",
-  "version": "0.15.1",
+  "version": "0.16.0",
   "description": "Deploy this project to KottonCloud: sign in once per laptop, create a private app on its own VM, and deploy it over SSH with deploy.sh, a Procfile and /health.",
   "author": {
     "name": "KottonCloud",

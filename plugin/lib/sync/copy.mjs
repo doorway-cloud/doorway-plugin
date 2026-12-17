@@ -50,8 +50,8 @@ export function run(program, args, { cwd, env, limitMs, children, input = null, 
       input.pipe(child.stdin);
     }
     const keep = (s, d) => (s + d).slice(-16384);
-    child.stdout.on('data', d => { out = keep(out, d); onData?.(d); });
-    child.stderr.on('data', d => { err = keep(err, d); onData?.(d); });
+    child.stdout.on('data', d => { out = keep(out, d); onData?.(d, 'stdout'); });
+    child.stderr.on('data', d => { err = keep(err, d); onData?.(d, 'stderr'); });
     const timer = setTimeout(() => { timedOut = true; child.kill('SIGTERM'); setTimeout(() => child.kill('SIGKILL'), 5000).unref(); }, limitMs);
     timer.unref();
     child.on('error', e => { err = keep(err, String(e?.message || e)); });

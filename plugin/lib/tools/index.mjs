@@ -93,6 +93,7 @@ export function doorwayTools(deps) {
   ctx.host = deps.host;
   const run = runTool(ctx);
   ctx.resetBuild = run.resetBuild;
+  ctx.copiedTo = run.copiedTo;
   ctx.copyRunning = appId => sync.copyRunning(appId);
   ctx.stepRunning = appId => run.stepRunning(appId);
 

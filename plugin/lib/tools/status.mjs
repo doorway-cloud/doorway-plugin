@@ -2,8 +2,9 @@
 // doorway_status: report an app and its VM, wait for it to be ready, then write the ssh files and return the
 // commands for one sync. With no app given, list the owner's apps.
 
+import { deliveryIssue, deliveryView } from '../delivery.mjs';
 import { findApp } from '../api.mjs';
-import { BRAND, DISK_SIZES, IDENTITY_HEADER, IDENTITY_ISSUER, TRASH_KEPT, VM_DATA_DIR, VM_HEALTH, VM_RESTART, VM_SOURCE_DIR, alias, dashboardFor } from '../constants.mjs';
+import { BRAND, DISK_SIZES, IDENTITY_HEADER, IDENTITY_ISSUER, alias, dashboardFor } from '../constants.mjs';
 import { updateNotice } from '../checks.mjs';
 import { HOST } from '../host/index.mjs';
 import { endBy, within } from '../host/limit.mjs';
@@ -11,7 +12,7 @@ import { PLATFORM } from '../platform/index.mjs';
 import { settleFiles } from '../migrate.mjs';
 import { readableTime } from '../recovery.mjs';
 import { KNOWN_HOSTS_SHOWN, SSH_CONFIG_SHOWN } from '../shown.mjs';
-import { hostEntry, rsyncCommand, saveHost, sshCommand, trashFolder } from '../sshconfig.mjs';
+import { hostEntry, saveHost } from '../sshconfig.mjs';
 import { TOOL_NAMES } from '../tool-names.mjs';
 import { SIZE_NAMES, recoveryOf, schema, target, visibility } from './shared.mjs';
 
@@ -38,6 +39,7 @@ function resizingNote(app) {
 
 // What doorway_status says at once for an app that waiting won't make ready, or null to wait. doorway_sync says the same.
 export function settled(app) {
+  if (app.status === 'ready') return deliveryIssue(app);
   if (app.status === 'deleted') {
     const until = readableTime(app.destroy_after);
     return `This app was deleted. It can be brought back with Undo on the dashboard${until ? ` until ${until}` : ' for a few days'}. After that it is removed for good.`;
@@ -97,33 +99,18 @@ export function statusTool(ctx) {
   const { paths, sshCheck, sleep, now, api, prices, table, tellMove } = ctx;
   const statusLookup = () => api.me().then(me => ({ ...recoveryOf(me), ...updateNotice(me) }), () => ({}));
 
-  // A shell on the client does not imply that it needs connection details. Only build
-  // commands for a client that will run them. The tools take the app target directly.
-  function deploymentDetails(way, entry) {
-    const vm = { source: VM_SOURCE_DIR, data: VM_DATA_DIR };
-    if (way !== 'commands') return { vm };
-
-    const when = now();             // one timestamp for the command and the folder it names
-    const trash = trashFolder(when);
-    return {
-      ssh_alias: alias(entry.subdomain), ssh: sshCommand(entry.subdomain), rsync: rsyncCommand(entry.subdomain, when),
-      trash: { folder: trash, set_aside: `ls -A ${trash}`, kept: TRASH_KEPT,
-        note: 'What this rsync replaces or removes on the VM goes to this folder. Use the command for one sync only: call doorway_status again before the next one.' },
-      vm: { ...vm, deploy: `cd ${VM_SOURCE_DIR} && bash deploy.sh`, restart: VM_RESTART, health: VM_HEALTH, logs: '/srv/app/logs/<line>.log' },
-    };
-  }
-
   function readyResult(app, entry) {
     const audience = new URL(app.url).host;
-    const way = deployWith({ host: ctx.host || HOST, programs: ctx.programs || PLATFORM.programs });
+    const { deploy_with, ...details } = deliveryView(app, entry, now,
+      () => deployWith({ host: ctx.host || HOST, programs: ctx.programs || PLATFORM.programs }));
     return {
       ready: true,
       app: { app_id: app.app_id, name: app.name, subdomain: app.subdomain, status: app.status, ...visibility(app), ...sizeOf(app, table()) },
       ...healthOf(app),
       url: app.url, dashboard_url: dashboardFor(app.app_id),
-      ...deploymentDetails(way, entry),
+      ...details,
       identity_note: { header: IDENTITY_HEADER, issuer: IDENTITY_ISSUER, audience, jwks_url: `https://${audience}/__doorway/jwks.json` },
-      deploy_with: way,
+      deploy_with,
     };
   }
 
@@ -146,6 +133,7 @@ export function statusTool(ctx) {
     let resynced = false;
     for (;;) {
       const app = await api.app(listed.app_id);
+      if (app.app_id !== listed.app_id || app.subdomain !== listed.subdomain) throw new Error('The destination changed. Check the app again.');
       if (app.status === 'failed' || app.status === 'deleting') return { ready: false, status: app.status, message: `The app is ${app.status}. Check the dashboard.`, dashboard_url: dashboardFor(app.app_id) };
       const message = settled(app);
       if (message) {

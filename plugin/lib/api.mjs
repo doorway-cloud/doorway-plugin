@@ -2,6 +2,7 @@
 // A small client for the creator API at API_BASE. Errors carry the
 // HTTP status and the API's error code, never the credential.
 
+import { deliveryApi } from './delivery.mjs';
 import { BRAND, API_BASE, CLI, appsDomain } from './constants.mjs';
 import { HOST } from './host/index.mjs';
 import { outOfTime, timeLeft, within } from './host/limit.mjs';
@@ -113,9 +114,13 @@ export function client({ base = API_BASE, getCredential, fetchImpl = fetch, host
     apps: () => call('GET', '/v1/apps'),
     catalog: () => call('GET', '/v1/app-catalog'),
     preflight: body => call('POST', '/v1/app-preflight', body, { timeoutMs: 10000 }),
-    checkLink: app => call('POST', `/v1/apps/${id(app.app_id)}/check-link`, {
-      url: app.url, instance_id: app.instance_id, visibility: app.visibility, signup_suspended: Boolean(app.signup_suspended),
-    }, { timeoutMs: 9000 }),
+    deployment: (app, step, jobId) => call('POST', `/v1/apps/${id(app.app_id)}/deployments`, {
+      step, ...(jobId ? { job_id: jobId } : {}), url: app.url, instance_id: app.instance_id,
+      visibility: app.visibility, signup_suspended: Boolean(app.signup_suspended),
+    }),
+    deploymentResult: (appId, jobId, proof) =>
+      call('POST', `/v1/apps/${id(appId)}/deployments/${id(jobId)}/result`, { proof }, { timeoutMs: 9000 }),
+    ...deliveryApi(call, id),
     app: appId => call('GET', `/v1/apps/${id(appId)}`),
     sizes: () => call('GET', '/v1/sizes'),          // the price table (Change size): what each size and disk costs a month
     createApp,

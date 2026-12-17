@@ -20,6 +20,40 @@ import { cmdProblem, powershellProblem } from './shell-powershell.mjs';
 import { segmentProblem as signInSegmentProblem } from './store-linux.mjs';
 
 export const NOTE = 'Doorway blocked this action. Add keys in the dashboard.';
+export const PLATFORM_REASON = 'This action targets private platform files or services. Use the app’s own status and logs or contact support.';
+export const refusalText = reason => reason === PLATFORM_REASON ? reason : `${reason} ${NOTE}`;
+
+// Match the reserved service namespace, not project names or questions about hosting.
+// This catches direct references. File permissions and server authorization apply
+// independently, including when a client never runs this hook.
+const protectedRoot = /(?:^|[\s"'\x60:=<>|;&(])\/(?:etc(?:\/systemd\/system|\/sudoers\.d)?|(?:usr\/)?lib\/systemd\/system|var\/lib|opt|run|usr\/local\/(?:libexec|sbin))\/(?:doorway|kottoncloud)(?=[/@.\s"'\x60,*?;|&)-]|$)/i;
+// A simple is-active check is part of existing app support. Match inspection
+// of a named service or its journal, without searching unrelated shell lines.
+const unitTool = /(?:^|[\s"'\x60/])systemctl\b/i;
+const unitAction = /\b(?:cat|show|edit|status|list-dependencies)\b/i;
+const serviceLog = /(?:^|[\s"'\x60/])journalctl\b/i;
+const platformUnit = /(?:^|[\s="'\x60])(?:doorway|kottoncloud)[@-][a-z0-9_*?.@-]+/i;
+function platformPath(value) {
+  if (typeof value !== 'string' || !value.includes('/')) return false;
+  return protectedRoot.test(value.replace(/\/{2,}/g, '/').replace(/(?:\/\.)+\//g, '/'));
+}
+
+function platformCommand(text) {
+  // A supported privilege-checked operation without arguments is distinct from
+  // reading the executable. This exception never applies to a file tool.
+  const files = text.replace(/(?:^|[\s"'])sudo(?:[ \t]+-n)?[ \t]+\/usr\/local\/sbin\/(?:doorway|kottoncloud)-[a-z0-9-]+(?=[ \t]*["';&|\n]|[ \t]*$)/gi, ' ');
+  return platformPath(files) || (platformUnit.test(text) &&
+    text.split(/[;&|\n]/).some(part => {
+      // Match only arguments of the service command. A connection alias can carry
+      // the same prefix but says nothing about which service was requested.
+      const journal = serviceLog.exec(part);
+      if (journal && platformUnit.test(part.slice(journal.index + journal[0].length))) return true;
+      const tool = unitTool.exec(part);
+      if (!tool) return false;
+      const args = part.slice(tool.index + tool[0].length);
+      return unitAction.test(args) && platformUnit.test(args);
+    }));
+}
 export const TOO_MUCH_REASON = 'This tool call\'s arguments are longer than the Doorway guard reads.';
 // Another server's arguments, all strings together: a document a connector writes can be long, so the limit is
 // higher than a command's, and still small enough to check in well under two seconds.
@@ -60,6 +94,7 @@ function toolProblem({ name, strings = [], keys = [], windows }) {
   const all = mayRunCommands(name);
   const commands = strings.filter((s, i) => all || isCommandKey(keys[i]));
   const paths = strings.filter((s, i) => all || isCommandKey(keys[i]) || isPathKey(keys[i]));
+  if (paths.some(platformPath) || commands.some(platformCommand)) return PLATFORM_REASON;
   if (paths.some(s => namesSecretFile(s) || s.split(/\s+/).some(w => wordIsSecretPath(w) || patternProblem(w)))) return TOOL_REASON;
   const readers = windowsReaders({ name, windows });
   for (const s of commands) {
@@ -89,6 +124,8 @@ export const isPowerShellTool = name => nameWords(name).some((w, i, all) => w ==
 export const isCmdTool = name => nameWords(name).includes('cmd');
 
 export function decideCall(call) {
+  if (['file', 'notebook', 'search'].includes(call?.kind) &&
+      (platformPath(call.path) || (call.kind === 'search' && platformPath(call.glob)))) return PLATFORM_REASON;
   switch (call?.kind) {
     case 'file': return isSecretPath(call.path) ? FILE_REASON : isSignInPath(call.path) ? SIGNIN_FILE_REASON : null;
     case 'notebook': return isSecretPath(call.path) ? NOTEBOOK_REASON : isSignInPath(call.path) ? SIGNIN_FILE_REASON : null;
@@ -97,6 +134,7 @@ export function decideCall(call) {
       const { text, reason } = commandText(call.command);
       if (reason) return reason;
       if (text === null) return null;
+      if (platformCommand(text)) return PLATFORM_REASON;
       if (call.shell === 'powershell') return powershellProblem(text) ?? commandProblem(text);
       return commandProblem(text);
     }

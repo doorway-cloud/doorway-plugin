@@ -13,7 +13,7 @@ import os from 'node:os';
 import { TOOL_PREFIX, brandText, paths } from '../../lib/constants.mjs';
 import { NOT_PRIVATE, loadWindowsChecks, writeMark } from '../../lib/guardmark.mjs';
 import { TOOL_NAMES } from '../../lib/tool-names.mjs';
-import { NOTE, decideCall } from '../rules/decide.mjs';
+import { NOTE, decideCall, refusalText } from '../rules/decide.mjs';
 import { inSecretFolder } from '../rules/paths.mjs';
 import { normalise as claudeCodeNormalise } from './claude-code.mjs';
 
@@ -102,7 +102,7 @@ export const codexReason = reason => String(reason).replace(/\bClaude(?: Code)?\
 export const CODEX_NOTE = NOTE;
 
 // Codex's documented refusal: JSON on stdout with exit status 0 (learn.chatgpt.com/docs/hooks, PreToolUse).
-export const denyOutput = reason => JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: brandText(`${codexReason(reason)} ${CODEX_NOTE}`) } });
+export const denyOutput = reason => JSON.stringify({ hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: brandText(refusalText(codexReason(reason))) } });
 
 // Before codexAnswer, on Windows, for an input that names one of this build's own tools: loads the checks of the marks
 // folder (guardmark-windows.mjs), which codexAnswer, being synchronous, can't load itself. Loaded only then, so that a

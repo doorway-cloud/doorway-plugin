@@ -111,7 +111,8 @@ Removing the plugin leaves your KottonCloud sign-in, key and settings on your Ma
 
 - Review and launch pages open locally at `127.0.0.1`. Use them only for deployments you started. Never share those page addresses. Share the app link instead.
 - Approve only sign-ins you started at **app.kottoncloud.ai**. If your passkey was saved for **app.doorway.cloud**, KottonCloud opens that window to use it. Keep your existing passkey. Enter your sign-in code only at **app.kottoncloud.ai**.
-- The plugin checks commands and file actions in every project in the tool where you install it. It can block actions that would expose private keys or passwords. In Claude Code it also lets routine plugin tools run without asking every time.
+- The plugin checks commands and file actions in every project in the tool where you install it. It can block actions that would expose private keys or passwords, or access protected KottonCloud services and files. In Claude Code it also lets routine plugin tools run without asking every time.
+- If your app requires a different plugin version, the deployment stops before uploading files. Open the dashboard and contact support for help with the same app.
 - In Codex the check works only after you trust it. Codex may still allow file access if a check fails. Keep permission prompts enabled, review what you approve and avoid permanent approvals.
 - Claude Code checks for a pending sign-in at the end of each turn. The plugin stores sign-in information in your Mac’s keychain and keeps a private connection key and settings outside your project.
 
