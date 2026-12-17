@@ -1,8 +1,5 @@
-// cli-plugin/plugin/lib/project.mjs
-// The one folder a tool may look at (attack/safety.md findings 3 and 4). The AI names project_dir, and the guard
-// never checks the plugin's own tools, so the engine itself refuses any folder but the project the AI tool gave it
-// (or a folder inside it), and never looks at the home folder or above it, the plugin's own folder, or the folders
-// that hold the SSH key and this build's files. doorway_inspect and doorway_keys call it before they read anything.
+// Validate the project folder before reading any files. Exclude the home
+// directory, its parents, plugin files and private settings even if requested.
 
 import fs from 'node:fs';
 import path from 'node:path';

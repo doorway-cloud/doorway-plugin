@@ -4,7 +4,7 @@
 // FILES_SHOWN, SSH_CONFIG_SHOWN and KNOWN_HOSTS_SHOWN there, which the guard hook and the tests read). Text that is
 // built where the system is known asks the system layer instead (PLATFORM.shown): the other systems give the same words
 // as constants.mjs, Windows gives the full path with backslashes, because Windows' ssh does not expand ~ in the
-// argument of -F (os-check.md D5e). Same names as in constants.mjs, so a caller changes only its import line.
+// argument of -F. Same names as in constants.mjs, so a caller changes only its import line.
 
 import { FILES_DIR } from './constants.mjs';
 import { PLATFORM } from './platform/index.mjs';

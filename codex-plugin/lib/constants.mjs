@@ -100,7 +100,7 @@ export const CLI = TERMINAL_COMMAND;
 export const FILES_DIR = SETTINGS.files_dir;                 // under the home folder: hosts.json, ssh_config, known_hosts
 export const MOVED_FROM = SETTINGS.moved_from || null;       // where an older build kept them, moved once (migrate.mjs)
 // The systems this build is open on, by each system layer's key (mac, linux, windows), besides what platform/ supports: opening one in a
-// build is a settings change (docs/opening-a-system.md). A missing list opens nothing.
+// build is a settings change. A missing list opens nothing.
 export const OPEN_SYSTEMS = Object.freeze(Array.isArray(SETTINGS.systems) ? [...SETTINGS.systems] : []);
 // The team's build only (first_look in its settings file): a record of what an AI tool tells the plugin, names and
 // kinds only (firstlook.mjs). Absent in the production build, where none of that code runs.
@@ -123,7 +123,6 @@ export const VM_USER = 'dev';
 export const VM_SOURCE_DIR = '/srv/app/source';
 export const VM_DATA_DIR = '/srv/app/data';
 // What a sync replaces or removes in VM_SOURCE_DIR goes to VM_TRASH_DIR/<UTC timestamp>/.
-// doorway-trash-clean on the VM (vm-image) empties it as TRASH_KEPT says.
 export const VM_TRASH_DIR = '/srv/app/trash';
 export const TRASH_KEPT = 'kept for 7 days, or until the trash passes 2 GB';
 export const SIZES = Object.freeze(['small', 'medium', 'large']);

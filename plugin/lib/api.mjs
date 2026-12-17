@@ -83,8 +83,7 @@ export function client({ base = API_BASE, getCredential, fetchImpl = fetch, host
     }
     return data;
   }
-  // Creating an app can take close to API Gateway's 30 seconds. The backend resumes an earlier try at the
-  // same app, so after a timeout, a lost connection or a 5xx the same request is sent once more.
+  // A timeout can leave creation unconfirmed. Reuse the original request for the single retry.
   async function createApp({ name, subdomain, size, disk_gb, apps_domain }, creation) {
     const domain = apps_domain === undefined ? {} : { apps_domain: appsDomain(apps_domain) };
     // Older servers reject any explicit visibility. They must not silently ignore a creation ID.

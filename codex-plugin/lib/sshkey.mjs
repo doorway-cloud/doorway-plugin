@@ -89,7 +89,7 @@ function writePublic(p, text) {
 // two of them can sign in at the same moment: the key is made under a name of this process's own and linked into
 // place, which fails if the other one got there first; then its key is used.
 // On Windows (PLATFORM.files, winacl.mjs) the .ssh folder is made private to the owner's account before ssh-keygen
-// writes into it (a new key takes its folder's access list, os-check.md D5f), the new key's own list is checked
+// writes into it (a new key takes its folder's access list), the new key's own list is checked
 // before it is put in place, and the key in place is checked every time, since Windows' ssh refuses a key that
 // other accounts can read. Where a list does not pass, one sentence names the file and nothing is used. On the
 // other systems these calls do nothing (platform/posix-files.mjs).
