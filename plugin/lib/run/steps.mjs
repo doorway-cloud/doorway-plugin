@@ -1,15 +1,6 @@
-// cli-plugin/plugin/lib/run/steps.mjs
-// The fixed list of server steps doorway_run may run, and one run of a step over ssh with the engine's own fresh
-// settings (design rules 11, 12 and 15). The command line that reaches the server is built here from fixed strings
-// (constants.mjs, the same ones doorway_status and the deploy steps give). The only words that vary are the few
-// arguments checked below, and none of their patterns allows a character a shell reads specially: no space, quote,
-// ; $ ` \ * ? [ ~ & | < > ( ) { } #, no line break, no .. part. Nothing the AI writes is ever part of a command
-// line in any other way. ssh gets an argument array and no local shell.
-//
-// What doorway_run reads back is the app's own output, and the AI wrote the app: `log` (and `deploy`) can show
-// whatever the app or deploy.sh prints, including a key the app chose to print, and the engine cannot prevent that
-// (design limit T2, 07-attack-findings.md). The engine only keeps the sign-in, the key and its own private folder
-// out of every result.
+// Build each command from fixed steps and validated arguments. Never pass arbitrary
+// model text to a shell. Log and deploy output comes from the app and may contain
+// private data printed by the app itself.
 
 import { Readable } from 'node:stream';
 import { localCommand } from '../delivery.mjs';
@@ -19,7 +10,7 @@ import { hidePaths, run, sshEnv } from '../sync/copy.mjs';
 import { alwaysLeftOut } from '../sync/leave-outs.mjs';
 import { privateSettings } from '../sync/ssh-settings.mjs';
 
-// Where the server keeps one <line>.log per Procfile line (doorway_status's vm.logs; vm-image's doorway-layout).
+// Each Procfile process has its own log.
 export const VM_LOGS_DIR = '/srv/app/logs';
 
 export const LOG_LINES = Object.freeze([40, 200]);

@@ -1,5 +1,5 @@
 // cli-plugin/plugin/lib/sync/walk.mjs
-// The walk over the project before the engine's own copy (design rule 14, attack/safety.md finding 3): with lstat,
+// The walk over the project before the engine's own copy: with lstat,
 // never following a link, it finds every link whose target, resolved, is not inside the project (or leads nowhere)
 // and every regular file with more than one hard link (a second name can make the SSH key look like an ordinary
 // file). The copy leaves each of them out by its exact path. It does not go into a folder the copy leaves out anyway.

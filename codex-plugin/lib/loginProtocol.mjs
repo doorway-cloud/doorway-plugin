@@ -1,27 +1,6 @@
-// cli-plugin/plugin/lib/loginProtocol.mjs
-// The laptop side of `doorway login`: a native-app sign-in in the style of
-// RFC 8252 (loopback redirect on 127.0.0.1) with PKCE (RFC 7636, S256).
-//
-// The backend side is cli_login.py in the backend repo:
-//
-//   1. POST /v1/cli/logins  {device_name, ssh_public_key, code_challenge, code_challenge_method: "S256",
-//                            redirect_uri: "http://127.0.0.1:<port>/callback", state}
-//      -> 201 {login_id, approve_url, device_name, fingerprint, expires_in, confirm_code}
-//      The CLI stops if the fingerprint isn't its own key's. confirm_code ("XXXX-XXXX") is shown
-//      to the owner, who types it on the page: that way nobody approves a login someone else
-//      started. An older backend sends none; a code that isn't in the expected format is dropped.
-//   2. The browser opens /approve?login=<login_id>. The page signs the owner in if needed, shows
-//      the device name and fingerprint, asks for the typed code and one passkey approval.
-//   3. The page sends the browser to redirect_uri?code=<one-time>&state=<state>
-//      (or ?error=<code>&state=<state>). The one-time code lives 30 seconds, so it is
-//      redeemed as soon as it arrives.
-//   4. POST /v1/cli/logins/<login_id>/token  {code, code_verifier}
-//      -> 200 {token: "dwc_...", token_type, user_id, email, session_expires_at, laptop, generation,
-//              vms_updated, vms_failed}
-//      Only now does the backend save the newly sealed list and copy it to every VM. The token
-//      is what the CLI later sends as "Authorization: Bearer <token>".
-//   5. DELETE /v1/cli/session with the token signs this laptop out.
-// Errors come back as {"error": {"code", "message"}}.
+// Native sign-in uses a loopback redirect (RFC 8252) and PKCE with S256 (RFC 7636).
+// Verify the device fingerprint before opening the approval page. Check the
+// callback state and exchange the short-lived code immediately.
 
 import crypto from 'node:crypto';
 import http from 'node:http';

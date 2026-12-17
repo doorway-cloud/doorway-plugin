@@ -1,7 +1,7 @@
 // cli-plugin/plugin/lib/winacl.mjs
 // Private files and folders on Windows, by their access list (piece WIN1b). Node's file modes do nothing there
 // (nodejs.org/api/fs.html, "File modes"), so a file is private when its access list lets in only the owner's own
-// account, and, as Windows' own ssh accepts on a private key (os-check.md D5c), SYSTEM and Administrators.
+// account, and, as Windows' own ssh accepts on a private key, SYSTEM and Administrators.
 //
 // Who the owner is comes from whoami.exe as an account number (a SID, S-1-5-21-…), never from %USERNAME% or another
 // environment variable, which a project's settings can set. icacls.exe makes a path private and reads its list

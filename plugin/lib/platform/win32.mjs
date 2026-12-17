@@ -69,7 +69,7 @@ export const UNPROTECTED_KEY_LINE = 'Windows\' ssh found the SSH key readable by
 export const FILES = Object.freeze({ ...winAcl({ whoami: WHOAMI, icacls: PROGRAMS.icacls }), unprotectedKeyLine: UNPROTECTED_KEY_LINE });
 
 // A path under the home folder as the owner sees it on Windows: the full path with backslashes (Windows' ssh and
-// PowerShell 5.1 do not expand ~ in the argument of -F, os-check.md D5e). relative uses / between its parts.
+// PowerShell 5.1 do not expand ~ in the argument of -F). relative uses / between its parts.
 export const windowsShown = (relative, home = os.homedir()) => path.win32.join(home, ...String(relative).split('/'));
 
 // A path inside a command shown to people (a PowerShell or cmd line): in double quotes when it has a character that
@@ -92,7 +92,7 @@ export const WIN32 = Object.freeze({
   here: 'this computer',        // "on this computer"
   key: 'windows',               // its name in a build's settings (systems)
   needs: 'Windows',             // "The Doorway beta needs a Mac or Windows"
-  supported: true,              // open in the team's build only (docs/opening-a-system.md); the beta build leaves it out
+  supported: true,              // open in the team's build only; the beta build leaves it out
   programs: PROGRAMS,
   // Checked at first use, in this order; the first one missing is the line the owner sees.
   requirements: REQUIREMENTS,

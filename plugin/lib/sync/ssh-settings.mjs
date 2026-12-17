@@ -1,5 +1,5 @@
 // cli-plugin/plugin/lib/sync/ssh-settings.mjs
-// The engine's own ssh settings for one copy (design rule 11, attack/safety.md finding 16). The ssh_config and
+// The engine's own ssh settings for one copy. The ssh_config and
 // known_hosts in this build's files folder are for the AI's own commands, and the AI can edit them, so the engine
 // never hands them to its own ssh or rsync. For each run it writes a fresh private folder (mode 0700, a random
 // name, under this build's files folder) with an ssh config and a known_hosts rendered from the host entry it just
