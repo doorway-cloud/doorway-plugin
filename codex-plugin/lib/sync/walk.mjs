@@ -78,7 +78,7 @@ export function walkProject(root, { bring = [], leaveOut = [], limits = LIMITS, 
 export function lineEndingNotes(root) {
   const notes = [];
   for (const [name, line] of [
-    ['Procfile', 'The Procfile has Windows line endings, and doorway-restart on the server refuses such a Procfile: save it with plain \\n line endings.'],
+    ['Procfile', 'The Procfile has Windows line endings, and the app cannot start with that format: save it with plain \\n line endings.'],
     ['deploy.sh', 'deploy.sh has Windows line endings, which break it on the server: save it with plain \\n line endings.'],
   ]) {
     try {

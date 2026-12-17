@@ -154,6 +154,7 @@ export function syncTool(ctx) {
       const run = { root, entry, p: p(), programs, now: now(), bring, leaveOut, found: found.map(f => f.path), children,
         onDir: d => { dir = d; dirs.add(d); } };
       return (way.way === 'pack' ? runPack({ ...run, entries, form: way.send, executable: way.executable }) : runCopy(run))
+        .then(result => { if (result.ok) ctx.copiedTo?.(app); return result; })
         .finally(() => { if (dir) dirs.delete(dir); });
     });
     trackJob(ctx, job, credential, app, 'copy', root);

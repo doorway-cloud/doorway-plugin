@@ -5,6 +5,7 @@
 import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import { ApiError, client, findApp } from './api.mjs';
+import { deliveryIssue } from './delivery.mjs';
 import { API_BASE, BRAND, CLI, ENV, FIRST_LOOK, TERMINAL_COMMAND, VERSION, dashboardFor, paths } from './constants.mjs';
 import { systemProblem } from './checks.mjs';
 import { daysLeft, keyState, thisLaptop, todayUtc, warning } from './laptops.mjs';
@@ -171,6 +172,9 @@ async function cmdSshConfig(subdomain, out, deps) {
   const noticed = lookupNotices(c, deps);
   const listed = await findApp(c, { subdomain });
   const app = await c.app(listed.app_id);
+  if (app.app_id !== listed.app_id || app.subdomain !== listed.subdomain) throw new Error('The destination changed. Check the app again.');
+  const issue = app.status === 'ready' && deliveryIssue(app);
+  if (issue) throw new Error(issue);
   const entry = app.status === 'ready' ? hostEntry(app) : null;
   let code = 1;
   if (!entry) out(`${subdomain} is not ready yet (status: ${app.status}).`);

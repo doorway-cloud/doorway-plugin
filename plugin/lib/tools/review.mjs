@@ -423,10 +423,10 @@ export function reviews(ctx) {
   }
   // A completed restart consumes the approval. Keep only what the next health
   // check needs to distinguish this deployment from an unrelated status check.
-  function completed(item, stamp) {
+  function completed(item, stamp, deployment) {
     if (!item || entry !== item) return;
     invalidate();
-    restarted = { stamp, instance: item.instance, visibility: item.plan.visibility, suspended: Boolean(item.plan.suspended),
+    restarted = { stamp, ...(deployment ? { deployment } : {}), instance: item.instance, visibility: item.plan.visibility, suspended: Boolean(item.plan.suspended),
       id: item.appId ?? item.plan.app_id, url: item.plan.url, kind: item.plan.kind,
       until: Date.now() + 10 * 60_000 };
   }

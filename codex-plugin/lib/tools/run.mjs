@@ -13,11 +13,13 @@
 
 import fs from 'node:fs';
 import { findApp } from '../api.mjs';
-import { REVIEW_RESTART, REVIEW_HEALTH, VM_SOURCE_DIR, dashboardFor, paths as pathsFor } from '../constants.mjs';
+import { directSteps, useJobs } from '../delivery.mjs';
+import { VM_SOURCE_DIR, dashboardFor, paths as pathsFor } from '../constants.mjs';
 import { HOST } from '../host/index.mjs';
 import { endBy } from '../host/limit.mjs';
 import { PLATFORM } from '../platform/index.mjs';
-import { LOG_LINES, PATTERNS, STEPS, STEP_NAMES, VM_LOGS_DIR, outputBuffer, runStep, shownOutput, stepFor } from '../run/steps.mjs';
+import { LOG_LINES, PATTERNS, STEP_NAMES, outputBuffer, runStep, shownOutput, stepFor } from '../run/steps.mjs';
+import { deployments } from '../run/deployments.mjs';
 import { hostEntry } from '../sshconfig.mjs';
 import { recoverJob, trackJob } from '../sync/receipts.mjs';
 import { jobRegistry } from '../sync/jobs.mjs';
@@ -34,9 +36,8 @@ const ARGS = ['subdomain', 'app_id', 'step', 'lines', 'process', 'trash', 'file'
 export const UNKNOWN_JOB = 'Doorway could not confirm that step. Check the original app and release. Do not repeat a deploy or restart without verifying the result and getting approval.';
 
 const RUN_STEPS = HOST.words.runSteps ||
-  `deploy (${STEPS.deploy.command()}), restart (${STEPS.restart.command()}), health (${STEPS.health.command()}), ` +
-  `log (tail -n <lines> ${VM_LOGS_DIR}/<process>.log), set_aside (ls -A <trash>, the trash.folder doorway_sync returned) ` +
-  `or make_readable (chmod g+r on one file below ${VM_SOURCE_DIR}).`;
+  'deploy (run deploy.sh), restart (start the processes in the Procfile), health (check the app), log (read recent lines for a process), ' +
+  `set_aside (list files saved by doorway_sync in trash.folder) or make_readable (give the group read access to one file below ${VM_SOURCE_DIR}).`;
 
 export const RUN = { name: TOOL_NAMES[6], title: 'Run a deploy step on an app\'s VM',
   description: `Run one fixed step on a ready app's VM, with Doorway's own SSH settings: ${RUN_STEPS} ` +
@@ -66,8 +67,17 @@ export function runTool(ctx) {
 
   // A restart by itself says nothing about whether this app's deploy ran. A new copy
   // clears the previous build. Consume a successful build once, never on a poll.
-  const built = new Set();
-  function resetBuild(appId) { built.delete(appId); }
+  const managed = deployments(ctx);
+  const direct = directSteps(ctx);
+  function resetBuild(appId) { direct.forget(appId); managed.forget(appId); }
+
+  function announce(job, app, receipt) {
+    const kind = !closing && ctx.review?.healthy(app, receipt);
+    if (!kind) return;
+    job.launch = launchDetails(app, kind);
+    // Only a new app gets a browser card. Polls and updates stay in chat.
+    if (kind === 'create' && job.launch) showLaunch(job.launch, ctx.openUrl);
+  }
 
   async function answer(job, deadline, progress) {
     const left = Math.max(0, deadline - Date.now());
@@ -93,7 +103,8 @@ export function runTool(ctx) {
     }
     if (job.step === 'health' && done.link_pending) {
       return { ...result, tell_the_owner: 'The app started. I haven’t confirmed its link yet.',
-        next: 'Show the status once. Retry only health on the same app after a brief wait, at most twice. ' +
+        next: done.retries_exhausted ? 'Show the dashboard link. Do not repeat the upload, restart or health check.' :
+          'Show the status once. Retry only health on the same app after a brief wait, at most twice. ' +
           'If still pending, provide its dashboard link. Do not repeat the upload or restart, and do not announce success.' };
     }
     if (job.step === 'health' && done.release_changed) {
@@ -124,10 +135,14 @@ export function runTool(ctx) {
       }
       return answer(job, deadline, progress);
     }
-    const step = stepFor(args);                                  // refused before anything is asked or started
+    const deployment = ['deploy', 'restart', 'health'].includes(args.step);
+    const step = stepFor(args, { command: !deployment });                                  // refused before anything is asked or started
     if (!programs?.ssh || !fs.existsSync(programs.ssh)) throw new Error(`Nothing was run: Doorway has no trusted ssh on this ${PLATFORM.label || 'computer'}.`);
-    const listed = await findApp(api, { subdomain: args.subdomain, appId: args.app_id });
-    const app = await api.app(listed.app_id);
+    // A successful copy has already identified this app. The job's first
+    // response must revalidate it before SSH, replacing both lookup calls.
+    const hint = deployment && managed.lookup(args);
+    const listed = hint || await findApp(api, { subdomain: args.subdomain, appId: args.app_id });
+    const app = hint || await api.app(listed.app_id);
     if (app.app_id !== listed.app_id || app.subdomain !== listed.subdomain) throw new Error('The destination changed. Check the app again.');
     const credential = await ctx.getCredential?.();
     const not = (message, extraFields = {}) => ({ ok: false, started: false, status: app.status, message, dashboard_url: dashboardFor(app.app_id), ...extraFields });
@@ -154,41 +169,25 @@ export function runTool(ctx) {
       return not('The current app no longer matches the deployment I started. Check its dashboard.', {
         release_changed: true, next: 'Stop. Do not announce success, start another server or repeat the deployment.' });
     }
-    if (receipt) step.command = REVIEW_HEALTH;
-    if (step.step === 'restart' && approval && built.has(app.app_id)) step.command = REVIEW_RESTART;
-    const afterBuild = step.step === 'restart' && built.has(app.app_id);
-    if (step.step === 'deploy' || step.step === 'restart') resetBuild(app.app_id);
-    const job = registry.start({ appId: app.app_id, subdomain: entry.subdomain }, () => runStep({ step, entry, p: p(), programs, out, children, stopped: () => closing,
-      onDir: d => { job.dir = d; dirs.add(d); } })
-      .then(async result => {
-        const { ok } = result;
-        const stamp = out.text().match(/(?:^|\n)KC_WEB=([0-9a-f]{32})\s*$/)?.[1];
-        if (stamp && (receipt || (approval && afterBuild))) {
-          result.output = result.output?.replace(/(?:^|\n)KC_WEB=[0-9a-f]{32}\s*$/, '');
-        }
-        if (step.step === 'deploy' && ok) built.add(app.app_id);
-        if (step.step === 'restart' && ok && afterBuild) ctx.review?.completed(approval, stamp);
-        if (receipt && ok && !closing) {
-          if (!stamp || receipt.stamp !== stamp) return { ...result, ok: false, release_changed: true,
-            error: 'The running web process could not be matched to this deployment.' };
-          const link = await api.checkLink(app).catch(error => error?.code === 'target_changed' ? { changed: true } : null);
-          if (link?.changed) return { ...result, ok: false, release_changed: true,
-            error: 'The app changed while its link was being checked.' };
-          if (link?.reachable !== true || link.app_id !== app.app_id ||
-              link.instance_id !== app.instance_id || link.url !== app.url) {
-            return { ...result, ok: false, link_pending: true, dashboard_url: dashboardFor(app.app_id) };
-          }
-          const kind = !closing && ctx.review?.healthy(app, receipt);
-          if (kind) {
-            job.launch = launchDetails(app, kind);
-            // Only a new app gets a browser card. Polls and updates stay in chat.
-            if (kind === 'create' && job.launch) showLaunch(job.launch, ctx.openUrl);
-          }
-        }
-        return result;
-      }).finally(() => { if (job.dir) dirs.delete(job.dir); }));
+    const transport = { p: p(), programs, out, children, stopped: () => closing,
+      onDir: d => { job.dir = d; dirs.add(d); } };
+    const cleanup = () => { if (job.dir) dirs.delete(job.dir); };
+    let job;
+    if (deployment && useJobs(app, receipt)) {
+      job = registry.start({ appId: app.app_id, subdomain: entry.subdomain }, () =>
+        managed.relay({ ...transport, app, step, approval, receipt, job,
+          launch: (current, confirmed) => announce(job, current, confirmed) }).finally(cleanup));
+      trackJob(ctx, job, credential, app, step.step);
+      Object.assign(job, { step: step.step, out, shown: step.shown });
+      return answer(job, deadline, progress);
+    }
+
+    const action = deployment ? direct.prepare({ app, step, approval, receipt, transport, resetBuild,
+      announce: () => announce(job, app, receipt) }) : null;
+    job = registry.start({ appId: app.app_id, subdomain: entry.subdomain }, () =>
+      runStep({ step, entry, ...transport }).then(result => action ? action.complete(result) : result).finally(cleanup));
     trackJob(ctx, job, credential, app, step.step);
-    Object.assign(job, { step: step.step, afterBuild, out, shown: step.shown });
+    Object.assign(job, { step: step.step, afterBuild: action?.afterBuild, out, shown: step.shown });
     return answer(job, deadline, progress);
   }
 
@@ -199,5 +198,5 @@ export function runTool(ctx) {
     for (const dir of dirs) { try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* the next sweep */ } }
   }
 
-  return { doorway_run, resetBuild, close, stepRunning: appId => registry.runningFor(appId) };
+  return { doorway_run, resetBuild, copiedTo: managed.remember, close, stepRunning: appId => registry.runningFor(appId) };
 }
